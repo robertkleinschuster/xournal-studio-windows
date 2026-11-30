@@ -17,7 +17,8 @@ namespace xournal::app
 {
     namespace
     {
-        enum GroupId : int { Overdue = 1, Open, Done };
+        // Groups of categories are 1 + their index in TaskRows::categories.
+        enum GroupId : int { Uncategorized = 0x7FFF0000, Done };
         constexpr wchar_t DueColumnTitle[] = L"Fällig";
         constexpr wchar_t const* ColumnTitles[] = { L"Aufgabe", DueColumnTitle };
 
@@ -53,8 +54,6 @@ namespace xournal::app
             return DefSubclassProc(list, message, wp, lp);
         }
 
-        int GroupOf(TaskRow const& row) { return row.task.done ? Done : row.overdue ? Overdue : Open; }
-
         std::wstring Shown(TaskRow const& row)
         {
             std::wstring text = row.task.priority ? std::format(L"({}) {}", *row.task.priority, row.title) : row.title;
@@ -71,7 +70,9 @@ namespace xournal::app
                 text += std::format(L"\nErledigt am {:02}.{:02}.{}", row.task.completed->day, row.task.completed->month,
                     row.task.completed->year);
             }
-            if (row.link) text += L"\nDie verknüpfte Seite öffnet das Kontextmenü.";
+            if (row.category) text += std::format(L"\nKategorie: {}", *row.category);
+            if (!row.details.empty()) text += L"\n\n" + row.details;
+            if (row.link) text += L"\n\nDie verknüpfte Seite öffnet das Kontextmenü.";
             return text;
         }
     }
@@ -136,13 +137,24 @@ namespace xournal::app
         ChildControls::BatchRedraw redraw(list);
         if (!ListView_DeleteAllItems(list)) ThrowHr("LVM_DELETEALLITEMS (tasks)", E_FAIL);
         rows = shown.rows;
+        categories = shown.categories;
         ListView_RemoveAllGroups(list);
         // Only groups that have tasks (in this order).
-        for (int group : { Overdue, Open, Done })
+        std::vector<int> groups;
+        for (int i = 0; i < static_cast<int>(categories.size()); ++i) groups.push_back(i + 1);
+        groups.push_back(Uncategorized);
+        groups.push_back(Done);
+        bool anyCategory = std::ranges::any_of(rows, [](TaskRow const& r) { return !r.task.done && r.category; });
+        for (int group : groups)
         {
-            auto count = std::ranges::count_if(rows, [group](TaskRow const& r) { return GroupOf(r) == group; });
+            auto count = std::ranges::count_if(rows, [&](TaskRow const& r) { return GroupOf(r) == group; });
             if (count == 0) continue;
-            std::wstring header = std::format(L"{} ({})", group == Overdue ? L"Überfällig" : group == Open ? L"Offen" : L"Erledigt", count);
+            auto overdue = std::ranges::count_if(rows, [&](TaskRow const& r) { return GroupOf(r) == group && r.overdue; });
+            std::wstring name = group == Done ? L"Erledigt"
+                : group == Uncategorized ? (anyCategory ? L"Ohne Kategorie" : L"Offen")
+                : categories[static_cast<size_t>(group - 1)];
+            std::wstring header = overdue ? std::format(L"{} ({}, {} überfällig)", name, count, overdue)
+                : std::format(L"{} ({})", name, count);
             LVGROUP g{ sizeof(g) };
             g.mask = LVGF_HEADER | LVGF_GROUPID;
             g.pszHeader = header.data();
@@ -174,6 +186,14 @@ namespace xournal::app
         throw;
     }
 
+    int TaskListView::GroupOf(TaskRow const& row) const
+    {
+        if (row.task.done) return Done;
+        if (!row.category) return Uncategorized;
+        auto found = std::ranges::find(categories, *row.category);
+        return found == categories.end() ? Uncategorized : 1 + static_cast<int>(found - categories.begin());
+    }
+
     TaskRow const* TaskListView::RowOfItem(int item) const
     {
         if (item < 0) return nullptr;
@@ -188,7 +208,7 @@ namespace xournal::app
         if (draw.dwItemType == LVCDI_GROUP && draw.nmcd.dwDrawStage == CDDS_PREPAINT &&
             DarkColors::Enabled(list) && !IsRectEmpty(&draw.rcText))
         {
-            wchar_t title[64]{};
+            wchar_t title[256]{};
             LVGROUP group{ sizeof(group) };
             group.mask = LVGF_HEADER;
             group.pszHeader = title;

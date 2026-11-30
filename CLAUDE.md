@@ -339,9 +339,13 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   to relatively keep the old reference (as with File Explorer; the loader then looks next to the .xopp).
 - Tasks: only `<project folder>/todo.txt`; no reminders, no date words in quick add. Shown with comctl32 in its
   standard look (user, 2026-11-20: "nutze da die win32 komponenten passender"): a report-view ListView with column
-  headers, check boxes, groups Überfällig / Offen / Erledigt, info tips and in-place editing (F2); the "Fällig am:"
-  date picker includes its own check box (`DTS_SHOWNONE`). A double-click opens the edit dialog; the form above it in Windows' control
-  sizes.
+  headers, check boxes, info tips and in-place editing (F2). A double-click opens the edit dialog; the form above it in
+  Windows' control sizes. **Categories and descriptions** (user, 2026-11-30: "Titel, Kategorie (optional), Beschreibung
+  (optional)"; "kategorien können auch Tags sein"): category = the first todo.txt `+project` tag, offered in a combo box
+  once used anywhere in the file; the list groups by category (then Ohne Kategorie, Erledigt; overdue = a count in the
+  header and the red date). Description = one `desc:` tag, percent-encoded like `doc:` (line break %0A), so the task
+  stays one line other todo.txt apps keep. Optional dates: a "Fällig am:" check box enabling the date picker (user:
+  `DTS_SHOWNONE`'s check box inside the picker "sieht komisch aus").
 - The page in view is outlined in documents with more than one page.
 - **PDF text with the mouse** (user, 2026-11-20: "dass die maus pdf text auswählen kann ... in die zwischenablage"):
   `PdfTextSelection` on InkPages' `mouseClaims`/`mouseGesture` (a drag or double/triple click InkPages hands over where

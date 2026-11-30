@@ -3,6 +3,10 @@
 // One line of a todo.txt file (https://github.com/todotxt/todo.txt), e.g.
 // "x 2026-11-05 2026-11-01 (A) GET HÜ Abgabe +GET due:2026-11-05 time:18:00". The description is kept verbatim (tags of
 // other apps included), so a task is written back as other apps wrote it.
+//
+// A task's category is its first +project tag (todo.txt's own grouping, "+GET"); its optional description (several
+// lines) is a desc: tag, percent-encoded like doc: (space %20, % %25, # %23, line break %0A, tab %09), so the task stays
+// one line that other todo.txt apps keep.
 
 #include <filesystem>
 #include <optional>
@@ -41,6 +45,10 @@ namespace xournal
         std::optional<TimeOfDay> Time() const;
         /// The description without key:value tags (links stay), for showing.
         std::wstring Title() const;
+        /// The first +project tag without '+' (nothing: no category).
+        std::optional<std::wstring> Category() const;
+        /// The desc: tag decoded (line breaks as LF); empty: none.
+        std::wstring Details() const;
 
         /// Done today. The priority goes into a pri: tag, as todo.txt apps do (a done task has none).
         TodoTask Complete(Date today) const;
@@ -59,12 +67,22 @@ namespace xournal
         TodoTask Create(std::wstring_view text, Date today, std::optional<Date> due);
         /// Sets (or with nothing removes) a key:value tag; an existing one keeps its place. The value is literal.
         std::wstring SetTag(std::wstring_view description, std::wstring_view key, std::optional<std::wstring> const& value);
+        /// Sets the category: replaces the first +project tag (an existing one keeps its place), adds one at the end, or
+        /// with nothing removes it.
+        std::wstring SetCategory(std::wstring_view description, std::optional<std::wstring> const& category);
+        /// A typed category as a +project tag can hold it: trimmed, without leading '+', whitespace runs as '-'
+        /// (a tag ends at a space). Nothing when empty.
+        std::optional<std::wstring> CategoryName(std::wstring_view typed);
+        /// Sets (empty: removes) the desc: tag with `details` encoded (CR LF and CR become LF).
+        std::wstring SetDetails(std::wstring_view description, std::wstring_view details);
+        /// The text a task's title is edited as (dialog): the description without due:, doc:, desc: and the category.
+        std::wstring TitleText(TodoTask const& task);
 
         /// The text an in-place edit starts with: the priority as todo.txt writes it ("(A) ", open tasks only) and the
-        /// description without the due: and doc: tags (shown apart as the due date and the link).
+        /// description without the due:, doc: and desc: tags (shown apart as the due date, the link and the description).
         std::wstring EditText(TodoTask const& task);
         /// The task with an edited EditText: an open task's priority read the todo.txt way ("(B) ..." sets it, no
-        /// "(X) " removes it), due: and doc: kept as they were, everything else (done, dates) unchanged. A done task's
+        /// "(X) " removes it), due:, doc: and desc: kept as they were, everything else (done, dates) unchanged. A done task's
         /// text is taken as written (todo.txt gives done tasks no priority).
         TodoTask WithEditText(TodoTask const& task, std::wstring_view text);
 

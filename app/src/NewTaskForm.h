@@ -1,7 +1,9 @@
 #pragma once
 
-// The Aufgaben tab's form for a new task: its text (Enter adds), an optional due date using the date picker's check box,
-// "Mit dieser Seite verknüpfen" and the Hinzufügen button. It only collects; TasksPane writes the task.
+// The Aufgaben tab's form for a new task: its title (Enter adds), its category (a combo box offering the categories
+// already used; typing a new one is allowed; it stays for the next task), an optional due date (a "Fällig am:" check box
+// that enables the date picker, as Windows' own dialogs offer optional dates), "Mit dieser Seite verknüpfen" and the
+// Hinzufügen button. A description is added with Bearbeiten. It only collects; TasksPane writes the task.
 
 #include "xournal/model/TodoTxt.h"
 
@@ -10,6 +12,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace xournal::app
 {
@@ -19,11 +22,12 @@ namespace xournal::app
         struct Entry
         {
             std::wstring text;
+            std::optional<std::wstring> category; // a valid tag name (TodoTxt::CategoryName)
             std::optional<Date> due;
             bool linkPage = false;
         };
 
-        NewTaskForm(HWND parent, int firstId); // uses ids firstId .. firstId + 4
+        NewTaskForm(HWND parent, int firstId); // uses ids firstId .. firstId + 6
         ~NewTaskForm();
         NewTaskForm(NewTaskForm const&) = delete;
         NewTaskForm& operator=(NewTaskForm const&) = delete;
@@ -33,8 +37,11 @@ namespace xournal::app
         void UpdateFonts();
         void Show(bool shown);
         void EnableLink(bool enabled);
+        /// The categories the combo box offers (what is typed stays).
+        void SetCategories(std::vector<std::wstring> const& categories);
 
         Entry Read() const;
+        /// After adding: the title, the date and the link cleared; the category stays.
         void Clear();
 
         /// The parent forwards WM_COMMAND; true when it was the form's.
@@ -45,8 +52,11 @@ namespace xournal::app
 
     private:
         static LRESULT CALLBACK EditProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
+        void UpdateDueEnabled();
 
-        int addId;
-        HWND text = nullptr, dueLabel = nullptr, due = nullptr, linkPage = nullptr, addButton = nullptr;
+        int addId, hasDueId;
+        HWND text = nullptr, hasDue = nullptr, due = nullptr, linkPage = nullptr, addButton = nullptr;
+        HWND categoryLabel = nullptr, category = nullptr;
+        std::vector<std::wstring> offered;
     };
 }

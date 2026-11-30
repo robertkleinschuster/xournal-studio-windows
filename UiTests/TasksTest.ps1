@@ -1,5 +1,5 @@
-﻿# The Aufgaben tab in Windows Sandbox: the todo.txt shown (groups Überfällig / Offen, open by due date), a new task
-# added with Enter and an optional date (the date picker's check box), a task completed with its check box (only its line changes,
+﻿# The Aufgaben tab in Windows Sandbox: the todo.txt shown (group Offen with its overdue count, open by due date), a new
+# task added with Enter, a typed category (+GET; then its own group) and an optional date ("Fällig am:" check box), a task completed with its check box (only its line changes,
 # the file keeps CRLF), a task's text edited in place (F2), a task edited with the dialog (context menu; a double-click
 # opens it too), a task deleted from the context menu.
 #   UiTests\Run-AppTest.ps1 -Test UiTests\TasksTest.ps1 -Extra D:\src\InkPages\.local-build\tools\uiaprobe.exe
@@ -47,20 +47,26 @@ Invoke-Test {
     Start-Sleep 2
     Shot '01-tasks'
     foreach ($title in 'Bald f', 'ter f', 'Ohne Datum') { At 'XournalStudioWindow' $title | Out-Null }
-    # The groups (Überfällig (1), Offen (2)) as UI Automation reports them: logged (their names come from comctl32).
+    # The group (Offen (3, 1 überfällig)) as UI Automation reports it: logged (its name comes from comctl32).
     foreach ($group in 'Offen (', 'berf') {
         $r = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $group
         "group '$group': $(if ($LASTEXITCODE -eq 0) { "at $r" } else { 'not reported' })"
     }
     & C:\sbx\data\uiaprobe.exe XournalStudioWindow | Out-File "$out\uia-tree.txt" -Encoding utf8
 
-    # 1. Enable the optional date using the native check box at the start of the date picker (id 21).
-    $pickerId = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '21')
-    $picker = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $pickerId)
-    if ($null -eq $picker) { throw 'the date picker (id 21) was not found' }
-    $dateBounds = $picker.Current.BoundingRectangle
-    [Inj]::ClickPixel([int]($dateBounds.X + $dateBounds.Height / 2), [int]($dateBounds.Y + $dateBounds.Height / 2))
-    Shot '01b-due-date-row'
+    # 1. Enable the optional date with the "Fällig am:" check box (id 24) and type a category into its combo box (id 26).
+    function ById($id) {
+        $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "$id")
+        $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        if ($null -eq $found) { Shot "missing-id-$id" | Out-Null; throw "control id $id not found" }
+        $found.Current.BoundingRectangle
+    }
+    $b = ById 24
+    [Inj]::ClickPixel([int]($b.X + $b.Height / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 300
+    $b = ById 26
+    [Inj]::ClickPixel([int]($b.X + $b.Height), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 300
+    [Inj]::TypeText('GET'); Start-Sleep -Milliseconds 300
+    Shot '01b-category-and-due-date'
     # The box by its control id (20, UI Automation's id of a Win32 control; it has no name, only a cue banner).
     $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '20')
     $box = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
@@ -71,7 +77,9 @@ Invoke-Test {
     [Inj]::Key(0x0D)
     WaitFor 'add' { (Lines) -match 'Neue Übung abgeben' }
     $today = Get-Date -Format 'yyyy-MM-dd'
-    if ((Lines) -notmatch "Neue Übung abgeben due:$today") { throw "the new task has no due:$today" }
+    if ((Lines) -notmatch "Neue Übung abgeben \+GET due:$today") { throw "the new task has not +GET due:$today" }
+    $group = & C:\sbx\data\uiaprobe.exe XournalStudioWindow 'GET ('
+    "group 'GET (': $(if ($LASTEXITCODE -eq 0) { "at $group" } else { 'not reported' })"
     "after add: $(Lines)"
     Shot '02-added'
 
@@ -97,15 +105,20 @@ Invoke-Test {
     WaitFor 'edit in place' { (Lines) -match "(?m)^\d{4}-\d\d-\d\d Blatt 4 abgeben \+ET due:$today\r$" }
     "after the edit in place: $(Lines)"
 
-    # 3. Edit a task (Bearbeiten: the text without its due: tag, the date in the picker): a new text, the date kept.
+    # 3. Edit a task (Bearbeiten: the title without its due: tag, the date in the picker): a new title (its +GET becomes
+    # the category) and a description of two lines, the date kept.
     RightClickAt 'XournalStudioWindow' 'Bald f' | Out-Null
     ClickAt '#32768' 'Bearbeiten' | Out-Null
     Start-Sleep -Milliseconds 800
     Shot '04-edit-dialog'
     [System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 200
     [System.Windows.Forms.SendKeys]::SendWait('Bald erledigt {+}GET'); Start-Sleep -Milliseconds 300
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    WaitFor 'edit' { (Lines) -match '(?m)^2026-11-15 Bald erledigt \+GET due:2026-01-01\r$' }
+    # Title -> Kategorie -> Beschreibung (two lines; Enter makes a new line there, so Speichern is clicked).
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}'); Start-Sleep -Milliseconds 200
+    [System.Windows.Forms.SendKeys]::SendWait('Zeile 1{ENTER}Zeile 2'); Start-Sleep -Milliseconds 300
+    Shot '04a-edit-dialog-filled'
+    ClickAt '#32770' 'Speichern' | Out-Null
+    WaitFor 'edit' { (Lines) -match '(?m)^2026-11-15 Bald erledigt \+GET due:2026-01-01 desc:Zeile%201%0AZeile%202\r$' }
     "after edit: $(Lines)"
 
     # 3b. A double-click on a row opens the same dialog (Abbrechen: nothing changes).

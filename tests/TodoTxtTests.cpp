@@ -106,4 +106,34 @@ namespace xournal::tests
         EXPECT_EQ(L"Blatt 3 pri:A", TodoTxt::EditText(task));
         EXPECT_EQ(L"x 2026-11-10 2026-11-06 (B) Blatt 4", TodoTxt::WithEditText(task, L"(B) Blatt 4").ToString());
     }
+
+    // Category = the first +project tag; set in place, added at the end, removed; a typed name made a valid tag.
+    TEST(TodoTxt, CategoryIsTheFirstProjectTag)
+    {
+        auto task = *TodoTxt::Parse(L"2026-11-06 Blatt 3 +Mathe +uni due:2026-11-20");
+        EXPECT_EQ(L"Mathe", task.Category());
+        EXPECT_FALSE(TodoTxt::Parse(L"2026-11-06 Blatt 3 a+b + due:2026-11-20")->Category());
+        EXPECT_EQ(L"Blatt 3 +GET +uni due:2026-11-20", TodoTxt::SetCategory(task.description, L"GET"));
+        EXPECT_EQ(L"Blatt 3 +uni due:2026-11-20", TodoTxt::SetCategory(task.description, std::nullopt));
+        EXPECT_EQ(L"Blatt 3 +GET", TodoTxt::SetCategory(L"Blatt 3", L"GET"));
+        EXPECT_EQ(L"Lineare-Algebra", TodoTxt::CategoryName(L"  +Lineare  Algebra "));
+        EXPECT_FALSE(TodoTxt::CategoryName(L" + "));
+    }
+
+    // The description: several lines in one desc: tag, read back exactly; not part of the title or the in-place edit.
+    TEST(TodoTxt, DetailsAreOneEncodedTag)
+    {
+        std::wstring description = TodoTxt::SetDetails(L"Blatt 3 +Mathe due:2026-11-20", L"Aufgabe 2 #b:\r\n100% Ü\tfertig ");
+        EXPECT_EQ(L"Blatt 3 +Mathe due:2026-11-20 desc:Aufgabe%202%20%23b:%0A100%25%20Ü%09fertig", description);
+        TodoTask task{ .description = description };
+        EXPECT_EQ(L"Aufgabe 2 #b:\n100% Ü\tfertig", task.Details());
+        EXPECT_EQ(L"Blatt 3 +Mathe", task.Title());
+        EXPECT_EQ(L"Blatt 3", TodoTxt::TitleText(task));
+        EXPECT_EQ(L"Blatt 3 +Mathe", TodoTxt::EditText(task));
+        EXPECT_EQ(L"Blatt 4 +Mathe due:2026-11-20 desc:Aufgabe%202%20%23b:%0A100%25%20Ü%09fertig",
+            TodoTxt::WithEditText(task, L"Blatt 4 +Mathe").description);
+        EXPECT_EQ(L"Blatt 3 +Mathe due:2026-11-20", TodoTxt::SetDetails(description, L" \r\n "));
+        EXPECT_EQ(L"x desc:%2F/y", TodoTxt::SetDetails(L"x", L"//y")); // not read as a link
+        EXPECT_EQ(L"//y", TodoTask{ .description = L"x desc:%2F/y" }.Details());
+    }
 }

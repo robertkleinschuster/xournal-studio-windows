@@ -133,6 +133,8 @@ namespace xournal::app
         ShowWindow(createButton, !exists && file ? SW_SHOW : SW_HIDE);
         SetWindowTextW(noFile, file ? L"Im Projektordner gibt es keine todo.txt." : L"Kein Ordner geöffnet (Datei → Ordner öffnen).");
         form->EnableLink(currentPage && currentPage().first.has_value());
+        form->SetCategories(rows.categories);
+        categories = rows.categories;
         list->Show(rows);
         Layout();
     }
@@ -174,7 +176,9 @@ namespace xournal::app
         {
             return;
         }
-        TodoTask task = TodoTxt::Create(Trim(entry.text), Today(), entry.due);
+        std::wstring text(Trim(entry.text));
+        if (entry.category) text = TodoTxt::SetCategory(text, entry.category);
+        TodoTask task = TodoTxt::Create(text, Today(), entry.due);
         if (entry.linkPage && currentPage)
         {
             auto [document, page] = currentPage();
@@ -196,19 +200,24 @@ namespace xournal::app
         Change("complete task", [&](tasks::TaskFile& f) { return f.Replace(row.line, changed.ToString()); });
     }
 
-    // The text as written (with +projects, @contexts and other tags) without due: and doc:, which the dialog shows as a
-    // date and a link.
+    // The title as written (with further +projects, @contexts and other tags) without the category, due:, doc: and
+    // desc:, which the dialog shows as the category, a date, a link and the description.
     void TasksPane::Edit(TaskRow const& row)
     {
-        std::wstring shown = TodoTxt::SetTag(TodoTxt::SetTag(row.task.description, L"due", std::nullopt), L"doc", std::nullopt);
         auto [document, page] = currentPage ? currentPage() : std::pair<std::optional<std::filesystem::path>, int>();
-        auto values = TaskEditDialog::Show(window, { shown, row.task.Due(), row.link.has_value() }, row.linkText,
-            document.has_value());
+        auto values = TaskEditDialog::Show(window,
+            { TodoTxt::TitleText(row.task), row.category.value_or(L""), row.details, row.task.Due(), row.link.has_value() },
+            categories, row.linkText, document.has_value());
         if (!values)
         {
             return;
         }
+        // The category replaces the title's first +tag or is added after it; with none chosen the title stays as typed.
         std::wstring description = values->text;
+        if (auto category = TodoTxt::CategoryName(values->category))
+        {
+            description = TodoTxt::SetCategory(description, category);
+        }
         if (values->due)
         {
             description = TodoTxt::SetTag(description, L"due", TodoTxt::FormatDate(*values->due));
@@ -220,6 +229,7 @@ namespace xournal::app
                 : document ? std::optional(TodoTxt::DocumentLink(file->Path(), *document, page)) : std::nullopt;
             if (link) description = TodoTxt::SetTag(description, L"doc", *link);
         }
+        description = TodoTxt::SetDetails(description, values->details);
         TodoTask changed = row.task;
         changed.description = description;
         Change("edit task", [&](tasks::TaskFile& f) { return f.Replace(row.line, changed.ToString()); });

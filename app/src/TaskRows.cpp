@@ -73,6 +73,14 @@ namespace xournal::app
         }
     }
 
+    bool TaskRows::CategoryBefore(std::wstring const& a, std::wstring const& b)
+    {
+        int order = CompareStringEx(LOCALE_NAME_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, a.c_str(),
+            static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), nullptr, nullptr, 0);
+        if (!order) ThrowLastError("CompareStringEx (task categories)");
+        return order == CSTR_EQUAL ? a < b : order == CSTR_LESS_THAN;
+    }
+
     Date Today()
     {
         SYSTEMTIME now = Local();
@@ -83,6 +91,7 @@ namespace xournal::app
     {
         Date today = Today();
         std::vector<TaskRow> open, done;
+        std::vector<std::wstring> categories;
         for (auto const& line : lines)
         {
             auto task = TodoTxt::Parse(line);
@@ -91,7 +100,12 @@ namespace xournal::app
                 continue;
             }
             TaskRow row{ line, *task };
-            row.title = task->Title().empty() ? task->description : task->Title();
+            row.category = task->Category();
+            row.details = task->Details();
+            row.title = TodoTxt::SetCategory(task->Title(), std::nullopt);
+            if (row.title.empty()) row.title = task->Title().empty() ? task->description : task->Title();
+            if (row.category && std::ranges::find(categories, *row.category) == categories.end())
+                categories.push_back(*row.category);
             if (auto doc = task->Tag(L"doc"))
             {
                 row.link = TodoTxt::ResolveDocumentLink(taskFile, *doc);
@@ -122,6 +136,8 @@ namespace xournal::app
             return ka > kb;
         });
         TaskRows result;
+        std::ranges::sort(categories, CategoryBefore);
+        result.categories = std::move(categories);
         result.rows = std::move(open);
         if (withDone)
         {

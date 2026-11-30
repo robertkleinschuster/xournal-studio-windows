@@ -1,10 +1,10 @@
 #pragma once
 
-// The Aufgaben tab: the project folder's todo.txt (services' TaskFile) shown in a TaskListView (groups Überfällig /
-// Offen / Erledigt with their counts) with a NewTaskForm above it and "Erledigte anzeigen" below. The pane makes the
-// changes: a new task (with an optional due date and a link to the page in view, doc: tag as the GTK Xournal Studio
-// wrote), completing or reopening a task with its check box, editing its text in place (F2; due: and doc: kept) or with
-// TaskEditDialog, deleting it from the context menu (asked), opening its linked page. Every change rewrites only its
+// The Aufgaben tab: the project folder's todo.txt (services' TaskFile) shown in a TaskListView (a group per category,
+// Ohne Kategorie, Erledigt, with their counts) with a NewTaskForm above it and "Erledigte anzeigen" below. The pane
+// makes the changes: a new task (with an optional category = +project tag, due date and link to the page in view, doc:
+// tag as the GTK Xournal Studio wrote), completing or reopening a task with its check box, editing its text in place
+// (F2; due:, doc: and desc: kept) or with TaskEditDialog (title, category, description, due date, link), deleting it from the context menu (asked), opening its linked page. Every change rewrites only its
 // own line; nothing is written while a sync runs.
 
 #include "NewTaskForm.h"
@@ -72,6 +72,7 @@ namespace xournal::app
         std::unique_ptr<TaskListView> list;
         Messages messages;
         std::optional<tasks::TaskFile> file;
+        std::vector<std::wstring> categories; // used in the file, offered when editing
         bool showDone = false;
     };
 }

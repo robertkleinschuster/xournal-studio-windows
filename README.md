@@ -183,12 +183,14 @@ the window's parts to feature classes:
   dialog. A small comctl32 toolbar above the list moves the selected page with "Nach oben" / "Nach unten", using
   InkPages' Segoe Fluent Icons renderer. The list's context menu
   inserts, moves and deletes pages.
-- `TasksPane` (the Aufgaben tab, `<project>/todo.txt`): `NewTaskForm` (text box with cue banner, an optional due
-  date with the date picker's own check box, also used by the edit dialog,
+- `TasksPane` (the Aufgaben tab, `<project>/todo.txt`): `NewTaskForm` (title box with cue banner, a Kategorie combo
+  box offering the categories already used, an optional due date = "Fällig am:" check box enabling the date picker,
   Hinzufügen, link to the page in view) above a `TaskListView` - a comctl32 ListView in report view with the
-  Explorer theme, column headers Aufgabe / Fällig, check boxes (done), groups Überfällig / Offen / Erledigt with counts,
-  info tips, in-place editing (F2; the priority read back as todo.txt writes it, due: and doc: kept - `TodoTxt::EditText`/`WithEditText`) - and "Erledigte anzeigen" below; `TaskEditDialog` (a double-click on a
-  row or Bearbeiten in its context menu) edits all of a task. Only the changed line is rewritten (`TaskFile`).
+  Explorer theme, column headers Aufgabe / Fällig, check boxes (done), a group per category, then Ohne Kategorie (Offen
+  when no task has one) and Erledigt, each with its count and overdue count,
+  info tips (with the description), in-place editing (F2; the priority read back as todo.txt writes it, due:, doc: and desc: kept - `TodoTxt::EditText`/`WithEditText`) - and "Erledigte anzeigen" below; `TaskEditDialog` (a double-click on a
+  row or Bearbeiten in its context menu) edits all of a task: title, category, description, due date, link. Category =
+  the first `+project` tag, description = a percent-encoded `desc:` tag (`TodoTxt`), so a task stays one todo.txt line. Only the changed line is rewritten (`TaskFile`).
 - The viewer (PDF-viewer behaviour with mouse and keyboard; InkPages scrolls with the keys, pans with the middle
   button and gives the cursor over links): `StatusBar` (comctl32, no grip; right-aligned "Seite n von m" and the zoom, 100 % = the
   page's real size; a double-click on the page asks for Gehe zu Seite), `ViewNavigation` (zoom commands - Strg+Plus/
