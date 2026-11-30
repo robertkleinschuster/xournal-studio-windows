@@ -1,6 +1,7 @@
 # The todo.txt tab (the full view of todo.txt) in Windows Sandbox: opened with a double-click on todo.txt in the explorer,
 # its filter tree (a project filters the list, Alle Aufgaben shows all again), sorting by a column header (twice: the
-# other way round), Erledigte archivieren (done tasks moved to done.txt), a linked page opened from its Seite column (the
+# other way round), Bearbeiten saved unchanged (two projects stay), Entf deleting the selected task, Erledigte
+# archivieren (done tasks moved to done.txt), a linked page opened from its Seite column (the
 # document comes into view), and the tab opened from the Aufgaben pane and closed with Strg+W.
 #   UiTests\Run-AppTest.ps1 -Test UiTests\TodoViewTest.ps1 -Extra D:\src\InkPages\.local-build\tools\uiaprobe.exe
 . C:\sbx\TestKit.ps1
@@ -46,7 +47,7 @@ Invoke-Test {
     Copy-Item C:\sbx\data\Schaltungen.xopp, C:\sbx\data\Schaltungen.pdf C:\work
     $lines = @(
         '(A) 2026-11-15 Blatt 3 rechnen +Mathe @uni',
-        '2026-11-15 HUE abgeben +GET @home due:2026-01-01',
+        '2026-11-15 HUE abgeben +GET +Mathe @home due:2026-01-01',
         '(B) 2026-11-16 Altklausur +GET',
         '2026-11-15 Schaltung lesen +GET doc:Schaltungen.xopp#p2',
         'x 2026-11-20 2026-11-15 Fertig +Mathe')
@@ -66,32 +67,62 @@ Invoke-Test {
     Start-Sleep -Milliseconds 500
     Shot '01-todo-tab'
     & C:\sbx\data\uiaprobe.exe XournalStudioWindow | Out-File "$out\uia-tree.txt" -Encoding utf8
-    foreach ($title in 'Blatt 3', 'Altklausur', 'Schaltung lesen', 'Alle Aufgaben (4)', '+Mathe (1)', '+GET (3)', '@home (1)') {
+    foreach ($title in 'Blatt 3', 'Altklausur', 'Schaltung lesen', 'Alle Aufgaben (4)', '+Mathe (2)', '+GET (3)', '@home (1)') {
         At 'XournalStudioWindow' $title | Out-Null
     }
 
-    # 2. The filter: +Mathe shows only its tasks; Alle Aufgaben all again.
-    ClickAt 'XournalStudioWindow' '+Mathe (1)' | Out-Null
+    # 2. The filter: +Mathe shows only its tasks (HUE has it as its second project); Alle Aufgaben all again.
+    ClickAt 'XournalStudioWindow' '+Mathe (2)' | Out-Null
     Start-Sleep -Milliseconds 500
     Shot '02-filter-mathe'
     if (Probe 'Altklausur') { throw 'the +Mathe filter still shows Altklausur' }
     At 'XournalStudioWindow' 'Blatt 3' | Out-Null
+    At 'XournalStudioWindow' 'HUE abgeben' | Out-Null
     ClickAt 'XournalStudioWindow' 'Alle Aufgaben' | Out-Null
     Start-Sleep -Milliseconds 500
     At 'XournalStudioWindow' 'Altklausur' | Out-Null
     'filter: ok'
 
-    # 3. Sorting by Erstellt: first ascending (11-15 before 11-16), then descending (Altklausur first in +GET).
-    ClickAt 'XournalStudioWindow' 'Erstellt' | Out-Null
-    Start-Sleep -Milliseconds 500
+    # 3. Sorting by the Aufgabe column: a click on its header (the list's first column, at the list's top left - the
+    # list found by its control id 41; the hidden Aufgaben pane has a header of the same name), first ascending
+    # (Altklausur before HUE in +GET), then descending.
+    function ClickHeader {
+        $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '41')
+        $list = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        if ($null -eq $list) { Shot 'missing-list'; throw 'the todo.txt list (id 41) was not found' }
+        $r = $list.Current.BoundingRectangle
+        "list at $($r.X),$($r.Y) $($r.Width)x$($r.Height)"
+        # The header row is at least 24 px high (96 DPI) and Aufgabe at least 220 px wide: 12 px down, 60 px in.
+        [Inj]::ClickPixel([int]($r.X + 60), [int]($r.Y + 12)); Start-Sleep -Milliseconds 800
+    }
+    ClickHeader
     $alt = At 'XournalStudioWindow' 'Altklausur'; $hue = At 'XournalStudioWindow' 'HUE abgeben'
-    if ($alt[1] -le $hue[1]) { throw "ascending: Altklausur ($($alt[1])) should follow HUE ($($hue[1]))" }
-    ClickAt 'XournalStudioWindow' 'Erstellt' | Out-Null
-    Start-Sleep -Milliseconds 500
+    if ($alt[1] -ge $hue[1]) { throw "ascending: Altklausur ($($alt[1])) should come before HUE ($($hue[1]))" }
+    ClickHeader
     Shot '03-sorted-descending'
     $alt = At 'XournalStudioWindow' 'Altklausur'; $hue = At 'XournalStudioWindow' 'HUE abgeben'
-    if ($alt[1] -ge $hue[1]) { throw "descending: Altklausur ($($alt[1])) should come before HUE ($($hue[1]))" }
+    if ($alt[1] -le $hue[1]) { throw "descending: Altklausur ($($alt[1])) should follow HUE ($($hue[1]))" }
     'sort: ok'
+
+    # 3b. Bearbeiten, Speichern without a change: the line with two projects stays exactly as it was.
+    $before = Lines
+    $row = At 'XournalStudioWindow' 'HUE abgeben'
+    [Inj]::RightClickPixel($row[0], $row[1]); Start-Sleep -Milliseconds 700
+    ClickAt '#32768' 'Bearbeiten' | Out-Null
+    Start-Sleep -Milliseconds 800
+    Shot '03b-edit-two-projects'
+    ClickAt '#32770' 'Speichern' | Out-Null
+    Start-Sleep -Milliseconds 800
+    if ((Lines) -ne $before) { throw "saving unchanged rewrote todo.txt: $(Lines)" }
+    'unchanged save: ok'
+
+    # 3c. Entf on a selected task deletes it (asked) - not the hidden document's selection.
+    ClickAt 'XournalStudioWindow' 'Altklausur' | Out-Null
+    [Inj]::Key(0x2E); Start-Sleep -Milliseconds 800   # Entf
+    Shot '03c-delete-question'
+    ClickAnywhere ('L' + [char]0x00F6 + 'schen') | Out-Null   # ASCII script: Windows PowerShell 5.1 reads it as ANSI
+    WaitFor 'delete with Entf' { (Lines) -notmatch 'Altklausur' }
+    'Entf: ok'
 
     # 4. Erledigte archivieren: asked, then the done task is in done.txt and no longer in todo.txt.
     ClickAt 'XournalStudioWindow' 'Erledigte archivieren' | Out-Null

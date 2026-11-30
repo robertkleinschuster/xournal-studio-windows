@@ -19,8 +19,9 @@ namespace xournal::app
     namespace
     {
         constexpr wchar_t ClassName[] = L"XournalStudioTodoView";
-        // FormId: the new task's text box; the form uses FormId .. FormId + 6.
-        enum ControlId : int { TreeId = 10, ListId, GroupId, GroupLabelId, ShowDoneId, ArchiveId, FormId = 20 };
+        // Ids of their own (the Aufgaben pane uses 10..26; UI Automation and the UI tests tell them apart by them):
+        // ListId 41 = the task list; FormId: the new task's text box, the form uses FormId .. FormId + 6.
+        enum ControlId : int { TreeId = 40, ListId, GroupId, GroupLabelId, ShowDoneId, ArchiveId, FormId = 50 };
     }
 
     TodoView::TodoView(HWND parent, TaskCommands& taskCommands) : commands(taskCommands)
@@ -46,11 +47,11 @@ namespace xournal::app
         filter = std::make_unique<TaskFilterTree>(window, TreeId);
         filter->changed = [this] { Reload(); };
         list = std::make_unique<TaskListView>(window, ListId, TaskListView::Columns::Full);
-        list->toggled = [this](TaskRow const& row) { commands.Toggle(row); };
-        list->renamed = [this](TaskRow const& row, std::wstring const& text) { commands.Rename(row, text); };
-        list->editRequested = [this](TaskRow const& row) { commands.Edit(window, row); };
-        list->linkRequested = [this](TaskRow const& row) { commands.Open(row); };
-        list->menuRequested = [this](TaskRow const& row, POINT screen) { commands.ShowMenu(window, row, screen); };
+        list->toggled = [this](tasks::TaskRow const& row) { commands.Toggle(row); };
+        list->renamed = [this](tasks::TaskRow const& row, std::wstring const& text) { commands.Rename(row, text); };
+        list->editRequested = [this](tasks::TaskRow const& row) { commands.Edit(window, row); };
+        list->linkRequested = [this](tasks::TaskRow const& row) { commands.Open(row); };
+        list->menuRequested = [this](tasks::TaskRow const& row, POINT screen) { commands.ShowMenu(window, row, screen); };
         groupLabel = ChildControls::Create(window, WC_STATICW, L"Gruppieren nach:", SS_CENTERIMAGE, GroupLabelId);
         groupBox = ChildControls::Create(window, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, GroupId);
         for (auto const& choice : GroupingChoices)
@@ -61,16 +62,28 @@ namespace xournal::app
         archiveButton = ChildControls::Create(window, WC_BUTTONW, L"Erledigte archivieren…", WS_TABSTOP | BS_PUSHBUTTON, ArchiveId);
         noFile = ChildControls::Create(window, WC_STATICW, L"Im Projektordner gibt es keine todo.txt.", SS_LEFT, 0);
         SetGrouping(grouping);
-        commands.AddChangedListener([this] { Reload(); });
+        listener = commands.AddChangedListener([this] { if (active) Reload(); });
         pending.Release();
     }
 
     TodoView::~TodoView()
     {
+        commands.RemoveChangedListener(listener);
         if (window && IsWindow(window)) ChildControls::SetWindowData(window, nullptr);
     }
 
-    void TodoView::SetGrouping(TaskGrouping value)
+    void TodoView::DeleteSelected()
+    {
+        if (auto row = list->Selected()) commands.Delete(window, *row);
+    }
+
+    void TodoView::SetActive(bool value)
+    {
+        active = value;
+        if (active) Reload();
+    }
+
+    void TodoView::SetGrouping(tasks::TaskGrouping value)
     {
         grouping = value;
         for (int i = 0; i < static_cast<int>(std::size(GroupingChoices)); ++i)
@@ -78,14 +91,14 @@ namespace xournal::app
             if (GroupingChoices[i].grouping == value && ComboBox_SetCurSel(groupBox, i) == CB_ERR)
                 ThrowHr("CB_SETCURSEL (todo grouping)", E_FAIL);
         }
-        Reload();
+        if (active) Reload();
     }
 
     void TodoView::SetShowsDone(bool value)
     {
         showDone = value;
         Button_SetCheck(showDoneBox, value ? BST_CHECKED : BST_UNCHECKED);
-        Reload();
+        if (active) Reload();
     }
 
     // The filter tree on the left (from the top), the form and the options row above the list on the right; Windows'
@@ -136,7 +149,7 @@ namespace xournal::app
         {
             LogException("todo view: does todo.txt exist");
         }
-        TaskRows rows = commands.Read(showDone);
+        tasks::TaskRows rows = commands.Read(showDone);
         form->Show(exists);
         for (HWND control : { filter->Window(), list->Window(), groupLabel, groupBox, showDoneBox, archiveButton })
             ShowWindow(control, exists ? SW_SHOW : SW_HIDE);
@@ -173,6 +186,7 @@ namespace xournal::app
             case ShowDoneId:
                 showDone = Button_GetCheck(showDoneBox) == BST_CHECKED;
                 Reload();
+                if (showsDoneChanged) showsDoneChanged(showDone);
                 return 0;
             case ArchiveId:
                 commands.ArchiveDone(window);
@@ -185,6 +199,7 @@ namespace xournal::app
                     {
                         grouping = GroupingChoices[chosen].grouping;
                         Reload();
+                        if (groupingChanged) groupingChanged(grouping);
                     }
                 }
                 return 0;

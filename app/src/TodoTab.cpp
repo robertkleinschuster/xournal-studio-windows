@@ -7,7 +7,7 @@ namespace xournal::app
     void TodoTab::Open(void const* document)
     {
         Log("tasks: todo.txt tab shown");
-        if (!open) view->Reload();
+        if (!open) view->SetActive(true); // shows the file again
         open = true;
         shown = true;
         documentWhenShown = document;
@@ -27,6 +27,7 @@ namespace xournal::app
         Log("tasks: todo.txt tab closed");
         open = false;
         shown = false;
+        view->SetActive(false);
         if (changed) changed();
     }
 

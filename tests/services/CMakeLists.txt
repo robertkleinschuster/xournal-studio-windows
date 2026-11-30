@@ -7,6 +7,7 @@ add_executable(XournalServicesTests
     ProjectTests.cpp
     GitTests.cpp
     TaskFileTests.cpp
+    TaskRowsTests.cpp
     RecoveryTests.cpp
     SettingsTests.cpp
 )

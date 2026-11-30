@@ -118,7 +118,20 @@ namespace xournal::tests
         EXPECT_EQ(L"Blatt 3 +GET", TodoTxt::SetProject(L"Blatt 3", L"GET"));
         EXPECT_EQ(L"Lineare-Algebra", TodoTxt::ProjectName(L"  +Lineare  Algebra "));
         EXPECT_FALSE(TodoTxt::ProjectName(L" + "));
-        EXPECT_EQ(L"Blatt 3 +uni", TodoTxt::TitleText(task));
+        EXPECT_EQ(L"Blatt 3 +Mathe +uni", TodoTxt::TitleText(task)); // the dialog's text keeps the projects
+    }
+
+    // The project field's change: only that project changes where it stands; other projects are never touched.
+    TEST(TodoTxt, ProjectFieldChangesOnlyItsProject)
+    {
+        std::wstring text = L"HÜ +GET +Mathe @home";
+        EXPECT_EQ(text, TodoTxt::ReplaceProject(text, L"GET", L"GET"));                    // unchanged: as it was
+        EXPECT_EQ(L"HÜ +ET +Mathe @home", TodoTxt::ReplaceProject(text, L"GET", L"ET"));   // in place
+        EXPECT_EQ(L"HÜ +Mathe @home", TodoTxt::ReplaceProject(text, L"GET", std::nullopt)); // removed
+        EXPECT_EQ(L"HÜ +GET @home", TodoTxt::ReplaceProject(text, L"Mathe", L"GET"));        // already there: kept once
+        EXPECT_EQ(L"Blatt 2 +Mathe +GET", TodoTxt::ReplaceProject(L"Blatt 2 +Mathe", std::nullopt, L"GET")); // added
+        EXPECT_EQ(L"Blatt 2 +GET", TodoTxt::ReplaceProject(L"Blatt 2 +GET", std::nullopt, L"GET"));          // typed already
+        EXPECT_EQ(L"+GET erst", TodoTxt::ReplaceProject(L"+GET erst", L"GET", L"GET"));      // not moved
     }
 
     // Priority: an open task's "(A) ", a done task's pri: tag; anything but A-Z removes it.

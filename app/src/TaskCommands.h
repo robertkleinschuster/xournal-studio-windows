@@ -7,7 +7,7 @@
 // is written while a sync runs. After every attempt the views are told to show the file again (`AddChangedListener`).
 
 #include "NewTaskForm.h"
-#include "TaskRows.h"
+#include "xournal/tasks/TaskRows.h"
 #include "MessageKind.h"
 
 #include "xournal/tasks/TaskFile.h"
@@ -34,24 +34,26 @@ namespace xournal::app
         void SetFolder(std::optional<std::filesystem::path> const& folder);
         tasks::TaskFile const* File() const { return file ? &*file : nullptr; }
         /// The rows of the file (empty when there is none); a read error is said and logged.
-        TaskRows Read(bool withDone) const;
+        tasks::TaskRows Read(bool withDone) const;
 
         bool Add(NewTaskForm::Entry const& entry);
-        void Toggle(TaskRow const& row);
-        void Edit(HWND owner, TaskRow const& row);
-        void Rename(TaskRow const& row, std::wstring const& text);
-        void SetPriority(TaskRow const& row, std::optional<wchar_t> priority);
-        void Delete(HWND owner, TaskRow const& row);
-        void Open(TaskRow const& row);
+        void Toggle(tasks::TaskRow const& row);
+        void Edit(HWND owner, tasks::TaskRow const& row);
+        void Rename(tasks::TaskRow const& row, std::wstring const& text);
+        void SetPriority(tasks::TaskRow const& row, std::optional<wchar_t> priority);
+        void Delete(HWND owner, tasks::TaskRow const& row);
+        void Open(tasks::TaskRow const& row);
         void CreateTaskFile();
         /// Erledigte archivieren (asked first): the done tasks move to done.txt next to todo.txt, as todo.txt tools
         /// archive - each line appended there first, then removed here (nothing is lost if a step fails).
         void ArchiveDone(HWND owner);
         /// The task's context menu: Verknüpfte Seite öffnen (the default when linked), Bearbeiten…, Priorität (A-E,
         /// Keine), Löschen.
-        void ShowMenu(HWND owner, TaskRow const& row, POINT screen);
+        void ShowMenu(HWND owner, tasks::TaskRow row, POINT screen);
 
-        void AddChangedListener(std::function<void()> listener) { changedListeners.push_back(std::move(listener)); }
+        /// A view's "show the file again"; the returned id removes it (RemoveChangedListener) when the view goes.
+        int AddChangedListener(std::function<void()> listener);
+        void RemoveChangedListener(int id);
         void NotifyChanged() const;
 
         /// The open document (nothing if never saved) and the page in view, for links.
@@ -63,10 +65,11 @@ namespace xournal::app
 
     private:
         bool Change(char const* what, std::function<bool(tasks::TaskFile&)> const& change);
-        bool ReplaceLine(char const* what, TaskRow const& row, TodoTask const& changed);
+        bool ReplaceLine(char const* what, tasks::TaskRow const& row, TodoTask const& changed);
 
         Messages messages;
         std::optional<tasks::TaskFile> file;
-        std::vector<std::function<void()>> changedListeners;
+        std::vector<std::pair<int, std::function<void()>>> changedListeners;
+        int nextListener = 1;
     };
 }

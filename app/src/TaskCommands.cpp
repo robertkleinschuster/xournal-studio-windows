@@ -29,16 +29,28 @@ namespace xournal::app
         NotifyChanged();
     }
 
-    void TaskCommands::NotifyChanged() const
+    int TaskCommands::AddChangedListener(std::function<void()> listener)
     {
-        for (auto const& listener : changedListeners) listener();
+        changedListeners.emplace_back(nextListener, std::move(listener));
+        return nextListener++;
     }
 
-    TaskRows TaskCommands::Read(bool withDone) const
+    void TaskCommands::RemoveChangedListener(int id)
+    {
+        std::erase_if(changedListeners, [id](auto const& entry) { return entry.first == id; });
+    }
+
+    void TaskCommands::NotifyChanged() const
+    {
+        auto listeners = changedListeners; // a listener may add or remove one
+        for (auto const& [id, listener] : listeners) listener();
+    }
+
+    tasks::TaskRows TaskCommands::Read(bool withDone) const
     {
         try
         {
-            if (file && file->Exists()) return TaskRows::From(file->ReadLines(), file->Path(), withDone);
+            if (file && file->Exists()) return tasks::TaskRows::From(file->ReadLines(), file->Path(), withDone);
         }
         catch (...)
         {
@@ -78,7 +90,7 @@ namespace xournal::app
         return written;
     }
 
-    bool TaskCommands::ReplaceLine(char const* what, TaskRow const& row, TodoTask const& changed)
+    bool TaskCommands::ReplaceLine(char const* what, tasks::TaskRow const& row, TodoTask const& changed)
     {
         std::wstring line = changed.ToString();
         if (line == row.line) return false;
@@ -91,9 +103,9 @@ namespace xournal::app
         {
             return false;
         }
-        std::wstring text(Trim(entry.text));
-        if (entry.project) text = TodoTxt::SetProject(text, entry.project);
-        TodoTask task = TodoTxt::Create(text, Today(), entry.due);
+        // The chosen project is added unless the text names it already; a +project typed in the text stays.
+        std::wstring text = TodoTxt::ReplaceProject(Trim(entry.text), std::nullopt, entry.project);
+        TodoTask task = TodoTxt::Create(text, tasks::Today(), entry.due);
         if (entry.linkPage && currentPage)
         {
             auto [document, page] = currentPage();
@@ -106,18 +118,18 @@ namespace xournal::app
         return Change("add task", [&](tasks::TaskFile& f) { f.Append(line); return true; });
     }
 
-    void TaskCommands::Toggle(TaskRow const& row)
+    void TaskCommands::Toggle(tasks::TaskRow const& row)
     {
-        ReplaceLine("complete task", row, row.task.done ? row.task.Reopen() : row.task.Complete(Today()));
+        ReplaceLine("complete task", row, row.task.done ? row.task.Reopen() : row.task.Complete(tasks::Today()));
     }
 
-    // The dialog shows todo.txt's fields: the description without the first project, due: and doc: (and a done task's
-    // pri:), the priority, the project, the due date and the link.
-    void TaskCommands::Edit(HWND owner, TaskRow const& row)
+    // The dialog shows todo.txt's fields: the description without due: and doc: (and a done task's pri:), the priority,
+    // the first project, the due date and the link. Saved unchanged, the line stays as it is.
+    void TaskCommands::Edit(HWND owner, tasks::TaskRow const& row)
     {
         if (!file) return;
         auto [document, page] = currentPage ? currentPage() : std::pair<std::optional<std::filesystem::path>, int>();
-        std::wstring text = TodoTxt::TitleText(row.task);
+        std::wstring text = std::wstring(Trim(TodoTxt::TitleText(row.task)));
         std::optional<wchar_t> priority = row.task.priority;
         if (row.task.done)
         {
@@ -125,19 +137,15 @@ namespace xournal::app
             if (pri && pri->size() == 1 && (*pri)[0] >= L'A' && (*pri)[0] <= L'Z') priority = (*pri)[0];
             text = TodoTxt::SetTag(text, L"pri", std::nullopt);
         }
-        auto values = TaskEditDialog::Show(owner,
-            { text, priority, row.projects.empty() ? L"" : row.projects.front(), row.task.Due(), row.link.has_value() },
-            Read(true).projects, row.linkText, document.has_value());
-        if (!values)
+        std::optional<std::wstring> project = row.projects.empty() ? std::nullopt : std::optional(row.projects.front());
+        TaskEditDialog::Values shown{ text, priority, project.value_or(L""), row.task.Due(), row.link.has_value() };
+        auto values = TaskEditDialog::Show(owner, shown, Read(true).projects, row.linkText, document.has_value());
+        if (!values || *values == shown)
         {
             return;
         }
-        // The project replaces the text's first +project or is added after it; with none chosen the text stays as typed.
-        std::wstring description = values->text;
-        if (auto project = TodoTxt::ProjectName(values->project))
-        {
-            description = TodoTxt::SetProject(description, project);
-        }
+        // The project field's change is applied where the project stands; other +projects in the text stay.
+        std::wstring description = TodoTxt::ReplaceProject(values->text, project, TodoTxt::ProjectName(values->project));
         if (values->due)
         {
             description = TodoTxt::SetTag(description, L"due", TodoTxt::FormatDate(*values->due));
@@ -155,19 +163,19 @@ namespace xournal::app
     }
 
     // The text edited in place (TodoTxt::EditText): the priority read back, due: and doc: kept as they were.
-    void TaskCommands::Rename(TaskRow const& row, std::wstring const& text)
+    void TaskCommands::Rename(tasks::TaskRow const& row, std::wstring const& text)
     {
         std::wstring typed(Trim(text));
-        if (typed.empty() || typed == TodoTxt::EditText(row.task)) return;
+        if (typed.empty() || typed == Trim(TodoTxt::EditText(row.task))) return; // unchanged: the line stays verbatim
         ReplaceLine("edit task in place", row, TodoTxt::WithEditText(row.task, typed));
     }
 
-    void TaskCommands::SetPriority(TaskRow const& row, std::optional<wchar_t> priority)
+    void TaskCommands::SetPriority(tasks::TaskRow const& row, std::optional<wchar_t> priority)
     {
         ReplaceLine("set priority", row, TodoTxt::WithPriority(row.task, priority));
     }
 
-    void TaskCommands::Delete(HWND owner, TaskRow const& row)
+    void TaskCommands::Delete(HWND owner, tasks::TaskRow const& row)
     {
         if (Questions::Confirm(owner, L"Aufgabe löschen?", std::format(L"„{}“ wird aus der todo.txt entfernt.", row.title), L"Löschen"))
         {
@@ -175,7 +183,7 @@ namespace xournal::app
         }
     }
 
-    void TaskCommands::Open(TaskRow const& row)
+    void TaskCommands::Open(tasks::TaskRow const& row)
     {
         if (row.link && openRequested)
         {
@@ -224,29 +232,60 @@ namespace xournal::app
         {
             return;
         }
+        // The file is read again inside the change (the question ran a message loop: a sync or another app may have
+        // changed it): only lines still there and still done move, each appended to done.txt before it is removed.
         tasks::TaskFile archive(file->Path().parent_path() / L"done.txt");
         Change("archive done tasks", [&](tasks::TaskFile& f)
         {
+            auto now = f.ReadLines();
             bool all = true;
             for (auto const& line : done)
             {
-                archive.Append(line);
+                auto task = TodoTxt::Parse(line);
+                if (std::ranges::find(now, line) == now.end() || !task || !task->done)
+                {
+                    all = false;
+                    continue;
+                }
+                try
+                {
+                    archive.Append(line);
+                }
+                catch (...)
+                {
+                    LogException(std::format("tasks: append to {}", ToUtf8(archive.Path().native())));
+                    messages(L"done.txt konnte nicht geschrieben werden (Einzelheiten in errors.log); die Aufgaben bleiben in der todo.txt.",
+                        MessageKind::Error);
+                    return true; // said; nothing more is moved
+                }
                 all = f.Remove(line) && all;
             }
             return all;
         });
     }
 
-    void TaskCommands::ShowMenu(HWND owner, TaskRow const& row, POINT screen)
+    // `row` is a copy: the menu runs a message loop, during which the list may be filled again.
+    void TaskCommands::ShowMenu(HWND owner, tasks::TaskRow row, POINT screen)
     {
-        HMENU priorities = CreatePopupMenu();
         HMENU menu = CreatePopupMenu();
-        if (!menu || !priorities)
+        if (!menu) ThrowLastError("CreatePopupMenu (task)");
+        HMENU priorities = CreatePopupMenu();
+        if (!priorities)
         {
-            if (menu) DestroyMenu(menu);
-            if (priorities) DestroyMenu(priorities);
-            ThrowLastError("CreatePopupMenu (task)");
+            DestroyMenu(menu);
+            ThrowLastError("CreatePopupMenu (task priority)");
         }
+        // Owned by `menu` once appended to it (destroyed with it); until then destroyed here on failure.
+        bool attached = false;
+        auto check = [&](BOOL ok, char const* what)
+        {
+            if (ok) return;
+            DWORD error = GetLastError();
+            if (!attached) DestroyMenu(priorities);
+            DestroyMenu(menu);
+            SetLastError(error);
+            ThrowLastError(what);
+        };
         std::optional<wchar_t> current = row.task.priority;
         if (row.task.done)
         {
@@ -257,27 +296,29 @@ namespace xournal::app
         {
             wchar_t letter = static_cast<wchar_t>(L'A' + i);
             std::wstring text = std::format(L"&{}", letter);
-            AppendMenuW(priorities, MF_STRING | (current == letter ? MF_CHECKED : 0), MenuPriority + i, text.c_str());
+            check(AppendMenuW(priorities, MF_STRING | (current == letter ? MF_CHECKED : 0), MenuPriority + i, text.c_str()),
+                "AppendMenu (task priority)");
         }
-        AppendMenuW(priorities, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(priorities, MF_STRING | (!current ? MF_CHECKED : 0), MenuNoPriority, L"&Keine");
+        check(AppendMenuW(priorities, MF_SEPARATOR, 0, nullptr), "AppendMenu (task priority)");
+        check(AppendMenuW(priorities, MF_STRING | (!current ? MF_CHECKED : 0), MenuNoPriority, L"&Keine"), "AppendMenu (task priority)");
         if (row.link)
         {
-            AppendMenuW(menu, MF_STRING, MenuOpenLink, std::format(L"Verknüpfte Seite ö&ffnen ({})", row.linkText).c_str());
-            SetMenuDefaultItem(menu, MenuOpenLink, FALSE);
-            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+            check(AppendMenuW(menu, MF_STRING, MenuOpenLink, std::format(L"Verknüpfte Seite ö&ffnen ({})", row.linkText).c_str()),
+                "AppendMenu (task link)");
+            check(SetMenuDefaultItem(menu, MenuOpenLink, FALSE), "SetMenuDefaultItem (task link)");
+            check(AppendMenuW(menu, MF_SEPARATOR, 0, nullptr), "AppendMenu (task)");
         }
-        AppendMenuW(menu, MF_STRING, MenuEdit, L"&Bearbeiten…");
-        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(priorities), L"&Priorität");
-        AppendMenuW(menu, MF_STRING, MenuDelete, L"&Löschen");
+        check(AppendMenuW(menu, MF_STRING, MenuEdit, L"&Bearbeiten…"), "AppendMenu (task)");
+        check(AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(priorities), L"&Priorität"), "AppendMenu (task)");
+        attached = true;
+        check(AppendMenuW(menu, MF_STRING, MenuDelete, L"&Löschen"), "AppendMenu (task)");
         UINT chosen = TrackContextMenu(menu, owner, screen);
-        DestroyMenu(menu); // destroys the submenu too
-        TaskRow target = row; // the menu ran a message loop: the list may have been refilled meanwhile
-        if (chosen == MenuOpenLink) Open(target);
-        else if (chosen == MenuEdit) Edit(owner, target);
-        else if (chosen == MenuDelete) Delete(owner, target);
-        else if (chosen == MenuNoPriority) SetPriority(target, std::nullopt);
+        if (!DestroyMenu(menu)) LogError("DestroyMenu (task) failed"); // destroys the submenu too
+        if (chosen == MenuOpenLink) Open(row);
+        else if (chosen == MenuEdit) Edit(owner, row);
+        else if (chosen == MenuDelete) Delete(owner, row);
+        else if (chosen == MenuNoPriority) SetPriority(row, std::nullopt);
         else if (chosen >= MenuPriority && chosen < MenuPriority + MenuPriorities)
-            SetPriority(target, static_cast<wchar_t>(L'A' + (chosen - MenuPriority)));
+            SetPriority(row, static_cast<wchar_t>(L'A' + (chosen - MenuPriority)));
     }
 }

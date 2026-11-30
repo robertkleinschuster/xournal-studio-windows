@@ -1,6 +1,7 @@
 #include "TaskFilterTree.h"
 
 #include "ChildControls.h"
+#include "UiQueue.h"
 
 #include "xournal/base/Error.h"
 #include "xournal/base/Log.h"
@@ -20,17 +21,18 @@ namespace xournal::app
             TVS_LINESATROOT | TVS_SHOWSELALWAYS | TVS_FULLROWSELECT, id);
         HRESULT hr = SetWindowTheme(tree, L"Explorer", nullptr);
         if (FAILED(hr)) LogError(std::format("task filter: theme not set: {}", DescribeHr(hr)));
-        TreeView_SetExtendedStyle(tree, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
+        hr = static_cast<HRESULT>(TreeView_SetExtendedStyle(tree, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER));
+        if (FAILED(hr)) LogError(std::format("task filter: TVM_SETEXTENDEDSTYLE: {}", DescribeHr(hr)));
     }
 
-    void TaskFilterTree::Show(TaskRows const& all)
+    void TaskFilterTree::Show(tasks::TaskRows const& all) try
     {
         filling = true;
         ChildControls::BatchRedraw redraw(tree);
         if (!TreeView_DeleteAllItems(tree)) ThrowHr("TVM_DELETEITEM (task filter)", E_FAIL);
-        filters = { TaskFilter{} };
+        filters = { tasks::TaskFilter{} };
         auto counts = all.FilterCounts();
-        size_t open = static_cast<size_t>(std::ranges::count_if(all.rows, [](TaskRow const& r) { return !r.task.done; }));
+        size_t open = static_cast<size_t>(std::ranges::count_if(all.rows, [](tasks::TaskRow const& r) { return !r.task.done; }));
         HTREEITEM chosen = nullptr;
         auto insert = [&](HTREEITEM parentItem, std::wstring const& text, LPARAM param)
         {
@@ -46,9 +48,9 @@ namespace xournal::app
         };
         HTREEITEM allItem = insert(TVI_ROOT, std::format(L"Alle Aufgaben ({})", open), 0);
         chosen = allItem;
-        struct Axis { TaskGrouping by; wchar_t const* title; };
-        for (Axis axis : { Axis{ TaskGrouping::Project, L"Projekte" }, Axis{ TaskGrouping::Context, L"Kontexte" },
-            Axis{ TaskGrouping::Priority, L"Priorität" }, Axis{ TaskGrouping::Due, L"Fälligkeit" } })
+        struct Axis { tasks::TaskGrouping by; wchar_t const* title; };
+        for (Axis axis : { Axis{ tasks::TaskGrouping::Project, L"Projekte" }, Axis{ tasks::TaskGrouping::Context, L"Kontexte" },
+            Axis{ tasks::TaskGrouping::Priority, L"Priorität" }, Axis{ tasks::TaskGrouping::Due, L"Fälligkeit" } })
         {
             HTREEITEM heading = nullptr;
             for (auto const& [filter, count] : counts)
@@ -59,11 +61,16 @@ namespace xournal::app
                 HTREEITEM item = insert(heading, std::format(L"{} ({})", filter.value, count), static_cast<LPARAM>(filters.size() - 1));
                 if (filter == selected) chosen = item;
             }
-            if (heading) TreeView_Expand(tree, heading, TVE_EXPAND);
+            if (heading && !TreeView_Expand(tree, heading, TVE_EXPAND)) LogError("task filter: TVM_EXPAND failed");
         }
         if (chosen == allItem) selected = {};
-        TreeView_SelectItem(tree, chosen);
+        if (!TreeView_SelectItem(tree, chosen)) ThrowHr("TVM_SELECTITEM (task filter)", E_FAIL);
         filling = false;
+    }
+    catch (...)
+    {
+        filling = false;
+        throw;
     }
 
     LRESULT TaskFilterTree::OnNotify(NMHDR const& note)
@@ -72,12 +79,13 @@ namespace xournal::app
         {
             auto const& change = reinterpret_cast<NMTREEVIEWW const&>(note);
             size_t index = static_cast<size_t>(change.itemNew.lParam);
-            TaskFilter filter = index < filters.size() ? filters[index] : TaskFilter{};
+            tasks::TaskFilter filter = index < filters.size() ? filters[index] : tasks::TaskFilter{};
             if (filter != selected)
             {
                 selected = filter;
                 Log(std::format("tasks: filter {} '{}'", static_cast<int>(filter.by), ToUtf8(filter.value)));
-                if (changed) changed();
+                // Not inside the tree's own notification: the change fills the tree again (its items are deleted).
+                if (changed) UiQueue::Post("tasks: filter", [this] { changed(); });
             }
         }
         return 0;

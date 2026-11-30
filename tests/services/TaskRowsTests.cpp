@@ -1,8 +1,6 @@
 // TaskRows: the task lists' rows and their grouping by todo.txt's axes (project, context, priority, due date).
 
-#include "TestSupport.h"
-
-#include "TaskRows.h"
+#include "xournal/tasks/TaskRows.h"
 
 #include <gtest/gtest.h>
 
@@ -12,11 +10,11 @@
 
 namespace xournal::tests
 {
-    using app::TaskGroup;
-    using app::TaskGrouping;
-    using app::TaskRows;
-    using app::TaskFilter;
-    using app::TaskSort;
+    using tasks::TaskGroup;
+    using tasks::TaskGrouping;
+    using tasks::TaskRows;
+    using tasks::TaskFilter;
+    using tasks::TaskSort;
 
     namespace
     {
@@ -34,7 +32,7 @@ namespace xournal::tests
 
         std::wstring Due(int days)
         {
-            Date today = app::Today();
+            Date today = tasks::Today();
             SYSTEMTIME st{ static_cast<WORD>(today.year), static_cast<WORD>(today.month), 0, static_cast<WORD>(today.day) };
             FILETIME ft{};
             SystemTimeToFileTime(&st, &ft);
@@ -117,12 +115,21 @@ namespace xournal::tests
         EXPECT_EQ(0u, count({ TaskGrouping::Priority, L"(C)" }));
     }
 
+    // A due date before Windows' first year (1601) is valid todo.txt: shown as written, overdue - the list stays.
+    TEST(TaskRows, DueDatesBeforeWindowsDatesAreShown)
+    {
+        TaskRows rows = TaskRows::From({ L"Alt due:1500-01-01", L"Neu" }, L"C:\\work\\todo.txt", false);
+        ASSERT_EQ(2u, rows.rows.size());
+        EXPECT_EQ(L"1500-01-01", rows.rows[0].dueText);
+        EXPECT_TRUE(rows.rows[0].overdue);
+    }
+
     TEST(TaskRows, GroupingKeysRoundTrip)
     {
         for (auto grouping : { TaskGrouping::Project, TaskGrouping::Context, TaskGrouping::Priority, TaskGrouping::Due, TaskGrouping::None })
         {
-            EXPECT_EQ(grouping, app::GroupingFromKey(app::GroupingKey(grouping)));
+            EXPECT_EQ(grouping, tasks::GroupingFromKey(tasks::GroupingKey(grouping)));
         }
-        EXPECT_EQ(TaskGrouping::Project, app::GroupingFromKey(L"unknown"));
+        EXPECT_EQ(TaskGrouping::Project, tasks::GroupingFromKey(L"unknown"));
     }
 }

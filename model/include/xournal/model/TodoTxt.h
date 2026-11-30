@@ -73,12 +73,18 @@ namespace xournal
         /// Sets the first project: replaces the first +project (it keeps its place), adds one at the end, or with
         /// nothing removes it.
         std::wstring SetProject(std::wstring_view description, std::optional<std::wstring> const& project);
+        /// The project field's change applied to a description: `from` (the project it showed) replaced by `to` where it
+        /// stands, or removed (`to` none); `to` added at the end when `from` is not there; a +to already in the text is
+        /// kept and +from removed. Nothing changes when `from` == `to` (other projects in the text are never touched).
+        std::wstring ReplaceProject(std::wstring_view description, std::optional<std::wstring> const& from,
+            std::optional<std::wstring> const& to);
         /// A typed project name as a +project can hold it: trimmed, without leading '+', whitespace runs as '-' (a
         /// project ends at whitespace). Nothing when empty.
         std::optional<std::wstring> ProjectName(std::wstring_view typed);
         /// The priority of an open task set (A-Z) or removed; a done task's priority is its pri: tag.
         TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority);
-        /// The text a task is edited as in the dialog: the description without due:, doc: and the first project.
+        /// The text a task is edited as in the dialog: the description without due: and doc: (shown as the date and the
+        /// link); its projects stay in it.
         std::wstring TitleText(TodoTask const& task);
 
         /// The text an in-place edit starts with: the priority as todo.txt writes it ("(A) ", open tasks only) and the

@@ -13,6 +13,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <memory>
 
 namespace xournal::app
@@ -27,8 +28,17 @@ namespace xournal::app
 
         HWND Window() const { return window; }
         void Reload();
-        void SetGrouping(TaskGrouping value);
+        void SetGrouping(tasks::TaskGrouping value);
         void SetShowsDone(bool value);
+        /// Only an open tab reads the file (after each change); opening it shows the file again.
+        void SetActive(bool value);
+        /// Entf: the selected task is deleted (asked first); nothing without a selection.
+        void DeleteSelected();
+        bool HasSelection() const { return list->Selected().has_value(); }
+
+        /// The user chose a grouping / switched done tasks (settings, shared with the Aufgaben pane).
+        std::function<void(tasks::TaskGrouping)> groupingChanged;
+        std::function<void(bool)> showsDoneChanged;
 
     private:
         static LRESULT CALLBACK Proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp);
@@ -42,7 +52,9 @@ namespace xournal::app
         std::unique_ptr<NewTaskForm> form;
         std::unique_ptr<TaskFilterTree> filter;
         std::unique_ptr<TaskListView> list;
-        TaskGrouping grouping = TaskGrouping::Project;
+        tasks::TaskGrouping grouping = tasks::TaskGrouping::Project;
         bool showDone = false;
+        bool active = false;
+        int listener = 0;
     };
 }

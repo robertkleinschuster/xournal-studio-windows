@@ -420,6 +420,31 @@ namespace xournal
             return std::wstring(Trim(std::wstring(description) + L" +" + *project));
         }
 
+        std::wstring ReplaceProject(std::wstring_view description, std::optional<std::wstring> const& from,
+            std::optional<std::wstring> const& to)
+        {
+            if (from == to) return std::wstring(description);
+            auto find = [&](std::wstring const& name) -> std::optional<Token>
+            {
+                for (auto const& token : Tokens(description))
+                {
+                    if (token.text.size() == name.size() + 1 && token.text[0] == L'+' && token.text.substr(1) == name) return token;
+                }
+                return std::nullopt;
+            };
+            auto old = from ? find(*from) : std::nullopt;
+            bool present = to && find(*to);
+            if (old)
+            {
+                std::wstring replaced(description.substr(0, old->start));
+                if (to && !present) replaced += L"+" + *to;
+                replaced += description.substr(old->start + old->text.size());
+                return Collapse(replaced);
+            }
+            if (!to || present) return std::wstring(description);
+            return std::wstring(Trim(std::wstring(description) + L" +" + *to));
+        }
+
         std::optional<std::wstring> ProjectName(std::wstring_view typed)
         {
             std::wstring_view rest = Trim(typed);
@@ -450,7 +475,7 @@ namespace xournal
 
         std::wstring TitleText(TodoTask const& task)
         {
-            return SetProject(SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt), std::nullopt);
+            return SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt);
         }
 
         std::wstring EditText(TodoTask const& task)

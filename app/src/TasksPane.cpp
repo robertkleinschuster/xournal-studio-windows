@@ -49,11 +49,11 @@ namespace xournal::app
         form = std::make_unique<NewTaskForm>(window, FormId);
         form->submitted = [this] { Add(); };
         list = std::make_unique<TaskListView>(window, ListId, TaskListView::Columns::Compact);
-        list->toggled = [this](TaskRow const& row) { commands.Toggle(row); };
-        list->renamed = [this](TaskRow const& row, std::wstring const& text) { commands.Rename(row, text); };
-        list->editRequested = [this](TaskRow const& row) { commands.Edit(window, row); };
-        list->linkRequested = [this](TaskRow const& row) { commands.Open(row); };
-        list->menuRequested = [this](TaskRow const& row, POINT screen) { commands.ShowMenu(window, row, screen); };
+        list->toggled = [this](tasks::TaskRow const& row) { commands.Toggle(row); };
+        list->renamed = [this](tasks::TaskRow const& row, std::wstring const& text) { commands.Rename(row, text); };
+        list->editRequested = [this](tasks::TaskRow const& row) { commands.Edit(window, row); };
+        list->linkRequested = [this](tasks::TaskRow const& row) { commands.Open(row); };
+        list->menuRequested = [this](tasks::TaskRow const& row, POINT screen) { commands.ShowMenu(window, row, screen); };
         groupLabel = ChildControls::Create(window, WC_STATICW, L"Gruppieren nach:", SS_CENTERIMAGE, GroupLabelId);
         groupBox = ChildControls::Create(window, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, GroupId);
         for (auto const& choice : GroupingChoices)
@@ -111,7 +111,7 @@ namespace xournal::app
         Reload();
     }
 
-    void TasksPane::SetGrouping(TaskGrouping value)
+    void TasksPane::SetGrouping(tasks::TaskGrouping value)
     {
         grouping = value;
         for (int i = 0; i < static_cast<int>(std::size(GroupingChoices)); ++i)
@@ -134,7 +134,7 @@ namespace xournal::app
         {
             LogException("tasks: does todo.txt exist");
         }
-        TaskRows rows = commands.Read(showDone);
+        tasks::TaskRows rows = commands.Read(showDone);
         form->Show(exists);
         for (HWND control : { list->Window(), showDoneBox, groupLabel, groupBox, fullViewButton })
             ShowWindow(control, exists ? SW_SHOW : SW_HIDE);

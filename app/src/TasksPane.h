@@ -8,7 +8,7 @@
 #include "NewTaskForm.h"
 #include "TaskCommands.h"
 #include "TaskListView.h"
-#include "TaskRows.h"
+#include "xournal/tasks/TaskRows.h"
 
 #include <windows.h>
 
@@ -37,11 +37,11 @@ namespace xournal::app
         void Reload();
 
         void SetShowsDone(bool value);
-        void SetGrouping(TaskGrouping value);
+        void SetGrouping(tasks::TaskGrouping value);
 
         /// The user switched done tasks on or off / chose a grouping (settings).
         std::function<void(bool)> showsDoneChanged;
-        std::function<void(TaskGrouping)> groupingChanged;
+        std::function<void(tasks::TaskGrouping)> groupingChanged;
         /// Vollansicht öffnen: the todo.txt tab.
         std::function<void()> fullViewRequested;
 
@@ -58,16 +58,16 @@ namespace xournal::app
         std::unique_ptr<NewTaskForm> form;
         std::unique_ptr<TaskListView> list;
         bool showDone = false;
-        TaskGrouping grouping = TaskGrouping::Project;
+        tasks::TaskGrouping grouping = tasks::TaskGrouping::Project;
     };
 
     /// The "Gruppieren nach" choices in their order (combo box items), shared with the todo.txt tab.
     struct GroupingChoice
     {
-        TaskGrouping grouping;
+        tasks::TaskGrouping grouping;
         wchar_t const* text;
     };
-    inline constexpr GroupingChoice GroupingChoices[] = { { TaskGrouping::Project, L"Projekt" },
-        { TaskGrouping::Context, L"Kontext" }, { TaskGrouping::Priority, L"Priorität" }, { TaskGrouping::Due, L"Fälligkeit" },
-        { TaskGrouping::None, L"Keine" } };
+    inline constexpr GroupingChoice GroupingChoices[] = { { tasks::TaskGrouping::Project, L"Projekt" },
+        { tasks::TaskGrouping::Context, L"Kontext" }, { tasks::TaskGrouping::Priority, L"Priorität" }, { tasks::TaskGrouping::Due, L"Fälligkeit" },
+        { tasks::TaskGrouping::None, L"Keine" } };
 }

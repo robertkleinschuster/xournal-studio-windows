@@ -5,7 +5,7 @@
 // ((A), ...), Fälligkeit (Überfällig, Heute, ...) - each entry with its count of open tasks; the "Ohne ..." entries
 // select the tasks without one. Choosing an entry reports it; the chosen filter is kept when the tree is filled again.
 
-#include "TaskRows.h"
+#include "xournal/tasks/TaskRows.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -24,8 +24,8 @@ namespace xournal::app
 
         HWND Window() const { return tree; }
         /// Fills the tree from all rows (open ones counted); the chosen filter stays chosen while it has tasks.
-        void Show(TaskRows const& all);
-        TaskFilter Selected() const { return selected; }
+        void Show(tasks::TaskRows const& all);
+        tasks::TaskFilter Selected() const { return selected; }
 
         /// The parent forwards the tree's WM_NOTIFY here.
         LRESULT OnNotify(NMHDR const& note);
@@ -35,8 +35,8 @@ namespace xournal::app
 
     private:
         HWND tree = nullptr;
-        std::vector<TaskFilter> filters; // an item's lParam is its index; 0 = Alle Aufgaben
-        TaskFilter selected;
+        std::vector<tasks::TaskFilter> filters; // an item's lParam is its index; 0 = Alle Aufgaben
+        tasks::TaskFilter selected;
         bool filling = false;
     };
 }

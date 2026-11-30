@@ -53,7 +53,7 @@ namespace xournal::app
             return DefSubclassProc(list, message, wp, lp);
         }
 
-        std::wstring Shown(TaskRow const& row)
+        std::wstring Shown(tasks::TaskRow const& row)
         {
             return row.task.priority && !row.task.done ? std::format(L"({}) {}", *row.task.priority, row.title) : row.title;
         }
@@ -75,7 +75,7 @@ namespace xournal::app
         }
 
         // Everything about the row, for the info tip.
-        std::wstring Details(TaskRow const& row)
+        std::wstring Details(tasks::TaskRow const& row)
         {
             std::wstring text = Shown(row);
             if (!row.projects.empty()) text += L"\nProjekte: " + Joined(row.projects, L'+');
@@ -138,13 +138,18 @@ namespace xournal::app
         HWND header = ListView_GetHeader(list);
         if (!fitted || columnsDpi != dpi)
         {
+            // The widest cell (LVSCW_AUTOSIZE) or the header's text with its padding, whichever is wider -
+            // LVSCW_AUTOSIZE_USEHEADER would give the last column all the remaining width (documented).
             for (int i = 1; i < static_cast<int>(columns.size()); ++i)
             {
-                if (!ListView_SetColumnWidth(list, i, LVSCW_AUTOSIZE_USEHEADER))
-                    ThrowHr("LVM_SETCOLUMNWIDTH (measure task column)", E_FAIL);
-                int contents = ListView_GetColumnWidth(list, i);
+                wchar_t title[64]{};
+                LVCOLUMNW column{ LVCF_TEXT };
+                column.pszText = title;
+                column.cchTextMax = ARRAYSIZE(title);
+                if (!ListView_GetColumn(list, i, &column)) ThrowHr("LVM_GETCOLUMN (task column)", E_FAIL);
+                int headerWidth = ListView_GetStringWidth(list, title) + MulDiv(16, static_cast<int>(dpi), 96);
                 if (!ListView_SetColumnWidth(list, i, LVSCW_AUTOSIZE)) ThrowHr("LVM_SETCOLUMNWIDTH (measure task column)", E_FAIL);
-                if (ListView_GetColumnWidth(list, i) < contents && !ListView_SetColumnWidth(list, i, contents))
+                if (ListView_GetColumnWidth(list, i) < headerWidth && !ListView_SetColumnWidth(list, i, headerWidth))
                     ThrowHr("LVM_SETCOLUMNWIDTH (task column)", E_FAIL);
             }
             fitted = header != nullptr;
@@ -160,7 +165,7 @@ namespace xournal::app
             ThrowHr("LVM_SETCOLUMNWIDTH (task titles)", E_FAIL);
     }
 
-    std::wstring TaskListView::CellText(TaskRow const& row, Column column) const
+    std::wstring TaskListView::CellText(tasks::TaskRow const& row, Column column) const
     {
         switch (column)
         {
@@ -180,7 +185,7 @@ namespace xournal::app
         return {};
     }
 
-    void TaskListView::Show(TaskRows const& given, TaskGrouping by)
+    void TaskListView::Show(tasks::TaskRows const& given, tasks::TaskGrouping by)
     {
         source = given;
         grouping = by;
@@ -209,14 +214,14 @@ namespace xournal::app
         fitted = false;
         ChildControls::BatchRedraw redraw(list);
         if (!ListView_DeleteAllItems(list)) ThrowHr("LVM_DELETEALLITEMS (tasks)", E_FAIL);
-        TaskRows shown = sort ? source.Sorted(*sort, ascending) : source;
+        tasks::TaskRows shown = sort ? source.Sorted(*sort, ascending) : source;
         rows = shown.rows;
         ListView_RemoveAllGroups(list);
         int item = 0, groupId = 0;
-        for (TaskGroup const& group : shown.Groups(grouping))
+        for (tasks::TaskGroup const& group : shown.Groups(grouping))
         {
             ++groupId;
-            std::wstring header = group.overdue && grouping != TaskGrouping::Due
+            std::wstring header = group.overdue && grouping != tasks::TaskGrouping::Due
                 ? std::format(L"{} ({}, {} überfällig)", group.name, group.rows.size(), group.overdue)
                 : std::format(L"{} ({})", group.name, group.rows.size());
             LVGROUP g{ sizeof(g) };
@@ -227,7 +232,7 @@ namespace xournal::app
                 ThrowHr("LVM_INSERTGROUP (tasks)", E_FAIL);
             for (size_t index : group.rows)
             {
-                TaskRow const& row = rows[index];
+                tasks::TaskRow const& row = rows[index];
                 std::wstring title = CellText(row, Column::Title);
                 LVITEMW lv{ LVIF_TEXT | LVIF_PARAM | LVIF_GROUPID };
                 lv.iItem = item++;
@@ -255,7 +260,13 @@ namespace xournal::app
         throw;
     }
 
-    TaskRow const* TaskListView::RowOfItem(int item) const
+    std::optional<tasks::TaskRow> TaskListView::Selected() const
+    {
+        tasks::TaskRow const* row = RowOfItem(ListView_GetNextItem(list, -1, LVNI_SELECTED));
+        return row ? std::optional(*row) : std::nullopt;
+    }
+
+    tasks::TaskRow const* TaskListView::RowOfItem(int item) const
     {
         if (item < 0) return nullptr;
         LVITEMW lv{ LVIF_PARAM, item };
@@ -297,7 +308,7 @@ namespace xournal::app
             size_t index = static_cast<size_t>(draw.nmcd.lItemlParam);
             if (index < rows.size() && static_cast<size_t>(draw.iSubItem) < columns.size())
             {
-                TaskRow const& row = rows[index];
+                tasks::TaskRow const& row = rows[index];
                 Column column = columns[static_cast<size_t>(draw.iSubItem)];
                 bool due = column == Column::Due, link = column == Column::Page;
                 if (DarkColors::Enabled(list))
@@ -347,7 +358,7 @@ namespace xournal::app
         case LVN_BEGINLABELEDITW:
         {
             auto const& info = reinterpret_cast<NMLVDISPINFOW const&>(note);
-            TaskRow const* row = RowOfItem(info.item.iItem);
+            tasks::TaskRow const* row = RowOfItem(info.item.iItem);
             if (!row || !renamed)
             {
                 Log(std::format("tasks: no in-place edit of row {} ({})", info.item.iItem, row ? "no handler" : "no task"));
@@ -368,7 +379,7 @@ namespace xournal::app
         case LVN_ENDLABELEDITW:
         {
             auto const& info = reinterpret_cast<NMLVDISPINFOW const&>(note);
-            TaskRow const* row = RowOfItem(info.item.iItem);
+            tasks::TaskRow const* row = RowOfItem(info.item.iItem);
             if (info.item.pszText && row && renamed)
             {
                 UiQueue::Post("tasks: edit in place", [this, copy = *row, text = std::wstring(info.item.pszText)] { renamed(copy, text); });
@@ -378,7 +389,7 @@ namespace xournal::app
         case LVN_GETINFOTIPW:
         {
             auto& tip = const_cast<NMLVGETINFOTIPW&>(reinterpret_cast<NMLVGETINFOTIPW const&>(note));
-            if (TaskRow const* row = RowOfItem(tip.iItem); row && tip.pszText && tip.cchTextMax > 0)
+            if (tasks::TaskRow const* row = RowOfItem(tip.iItem); row && tip.pszText && tip.cchTextMax > 0)
             {
                 wcsncpy_s(tip.pszText, static_cast<size_t>(tip.cchTextMax), Details(*row).c_str(), _TRUNCATE);
             }
@@ -401,7 +412,7 @@ namespace xournal::app
             {
                 return 0;
             }
-            if (TaskRow const* row = RowOfItem(hit.iItem); row && row->link && linkRequested)
+            if (tasks::TaskRow const* row = RowOfItem(hit.iItem); row && row->link && linkRequested)
             {
                 Log(std::format("tasks: link of row {} clicked", hit.iItem));
                 UiQueue::Post("tasks: open link", [this, copy = *row] { linkRequested(copy); });
@@ -411,7 +422,7 @@ namespace xournal::app
         case NM_DBLCLK:
             // A double-click (mouse or pen) on a row edits the task (the dialog) - after the list's own notification,
             // since the change refills the list. Not on the Seite cell: its click opens the page.
-            if (TaskRow const* row = RowOfItem(reinterpret_cast<NMITEMACTIVATE const&>(note).iItem); row && editRequested)
+            if (tasks::TaskRow const* row = RowOfItem(reinterpret_cast<NMITEMACTIVATE const&>(note).iItem); row && editRequested)
             {
                 LVHITTESTINFO hit{ reinterpret_cast<NMITEMACTIVATE const&>(note).ptAction };
                 if (ListView_SubItemHitTest(list, &hit) >= 0 && hit.iSubItem >= 0 && static_cast<size_t>(hit.iSubItem) < columns.size() &&
@@ -426,7 +437,7 @@ namespace xournal::app
         case NM_RCLICK:
         {
             auto const& activate = reinterpret_cast<NMITEMACTIVATE const&>(note);
-            if (TaskRow const* row = RowOfItem(activate.iItem); row && menuRequested)
+            if (tasks::TaskRow const* row = RowOfItem(activate.iItem); row && menuRequested)
             {
                 POINT screen = activate.ptAction;
                 ClientToScreen(list, &screen);
@@ -439,7 +450,7 @@ namespace xournal::app
             // A header click sorts by that column; again: the other way round.
             int column = reinterpret_cast<NMLISTVIEW const&>(note).iSubItem;
             if (!sortable || column < 0 || static_cast<size_t>(column) >= columns.size()) return 0;
-            auto by = static_cast<TaskSort>(columns[static_cast<size_t>(column)]);
+            auto by = static_cast<tasks::TaskSort>(columns[static_cast<size_t>(column)]);
             ascending = sort == by ? !ascending : true;
             sort = by;
             Log(std::format("tasks: sort by column {} {}", column, ascending ? "ascending" : "descending"));

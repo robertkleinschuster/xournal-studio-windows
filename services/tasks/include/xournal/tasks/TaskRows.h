@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace xournal::app
+namespace xournal::tasks
 {
     struct TaskRow
     {

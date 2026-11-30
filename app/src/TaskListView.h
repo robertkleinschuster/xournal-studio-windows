@@ -12,7 +12,7 @@
 // edits the text in place, a double-click asks to edit the whole task. The check box, the in-place edit, a double-click,
 // a click on the link and the context menu are reported with the row; the list never changes the file.
 
-#include "TaskRows.h"
+#include "xournal/tasks/TaskRows.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -33,40 +33,42 @@ namespace xournal::app
         TaskListView& operator=(TaskListView const&) = delete;
 
         HWND Window() const { return list; }
-        void Show(TaskRows const& rows, TaskGrouping grouping);
+        /// A copy of the selected task (nothing selected: none).
+        std::optional<tasks::TaskRow> Selected() const;
+        void Show(tasks::TaskRows const& rows, tasks::TaskGrouping grouping);
         void Layout(int left, int top, int width, int height, int dpi);
 
         /// The parent forwards the list's WM_NOTIFY here.
         LRESULT OnNotify(NMHDR const& note);
 
         /// The check box was switched (reported after the list's own notification: the handler may refill the list).
-        std::function<void(TaskRow const&)> toggled;
+        std::function<void(tasks::TaskRow const&)> toggled;
         /// The text was edited in place (`text` as typed; reported after the list's notification, like toggled).
-        std::function<void(TaskRow const&, std::wstring const& text)> renamed;
+        std::function<void(tasks::TaskRow const&, std::wstring const& text)> renamed;
         /// A double-click on the row: edit the whole task (reported after the list's notification, like toggled).
-        std::function<void(TaskRow const&)> editRequested;
+        std::function<void(tasks::TaskRow const&)> editRequested;
         /// A click or tap on the Seite column of a linked task (reported after the list's notification).
-        std::function<void(TaskRow const&)> linkRequested;
-        std::function<void(TaskRow const&, POINT screen)> menuRequested;
+        std::function<void(tasks::TaskRow const&)> linkRequested;
+        std::function<void(tasks::TaskRow const&, POINT screen)> menuRequested;
 
     private:
-        enum class Column { Title, Priority, Projects, Contexts, Page, Due, Created, Completed }; // as TaskSort
+        enum class Column { Title, Priority, Projects, Contexts, Page, Due, Created, Completed }; // as tasks::TaskSort
 
-        TaskRow const* RowOfItem(int item) const;
+        tasks::TaskRow const* RowOfItem(int item) const;
         void Fill();
         void ShowSortArrow();
-        std::wstring CellText(TaskRow const& row, Column column) const;
+        std::wstring CellText(tasks::TaskRow const& row, Column column) const;
         LRESULT OnCustomDraw(NMLVCUSTOMDRAW& draw);
         void FitColumns();
 
         HWND list = nullptr;
         std::vector<Column> columns;
         bool sortable = false;
-        std::optional<TaskSort> sort;
+        std::optional<tasks::TaskSort> sort;
         bool ascending = true;
-        TaskRows source;            // as given to Show (unsorted)
-        TaskGrouping grouping = TaskGrouping::Project;
-        std::vector<TaskRow> rows;  // as shown (sorted)
+        tasks::TaskRows source;            // as given to Show (unsorted)
+        tasks::TaskGrouping grouping = tasks::TaskGrouping::Project;
+        std::vector<tasks::TaskRow> rows;  // as shown (sorted)
         bool fitted = false;
         UINT columnsDpi = 0;
         bool filling = false; // the check boxes change while the list is filled: not the user's

@@ -170,8 +170,15 @@ namespace xournal::app
         };
         tabStrip->closeRequested = [this](int tab)
         {
-            if (todoTab && tab == session->TabCount()) todoTab->Close();
-            else session->CloseTab(tab);
+            if (todoTab && tab == session->TabCount())
+            {
+                todoTab->Close();
+                return;
+            }
+            // A document tab closed while the todo.txt tab is shown: that one stays in view.
+            bool todoShown = todoTab && todoTab->IsShown();
+            session->CloseTab(tab);
+            if (todoShown) todoTab->Open(session->Document().get());
         };
         tabStrip->closeOthersRequested = [this](int keep) { CloseOtherTabs(keep); };
         session->tabsChanged = [this]
@@ -545,8 +552,9 @@ namespace xournal::app
         {
             for (int count = session->TabCount(); count > 0; --count)
             {
-                if (!session->CloseTab(0)) return;
+                if (!session->CloseTab(0)) break;
             }
+            todoTab->Open(session->Document().get()); // closing documents showed another one: the kept tab stays in view
             return;
         }
         if (todoTab) todoTab->Close();
@@ -595,6 +603,16 @@ namespace xournal::app
         menu.Enable(CmdMovePageDown, pageCommands->CanMoveCurrent(1));
         menu.Enable(CmdBack, navigation->CanGoBack());
         menu.Enable(CmdForward, navigation->CanGoForward());
+        // The todo.txt tab shown: the hidden document's commands are off; Löschen (Entf) deletes the selected task.
+        // TranslateAccelerator sends WM_INITMENUPOPUP before it runs a menu command and skips disabled items
+        // (documented), so the keys follow this too.
+        if (todoTab && todoTab->IsShown())
+        {
+            for (int command = CmdUndo; command <= CmdFindPrevious; ++command) menu.Enable(command, false);
+            for (int command = CmdInsertPage; command <= CmdMovePageDown; ++command) menu.Enable(command, false);
+            for (int command = CmdFitWidth; command <= CmdForward; ++command) menu.Enable(command, false);
+            menu.Enable(CmdDelete, todoTab->View().HasSelection());
+        }
     }
 
     void MainWindow::UpdateStatus()
@@ -718,20 +736,30 @@ namespace xournal::app
         taskCommands.currentPage = [this] { return std::pair(session->FilePath(), surface->PageInView().value_or(-1)); };
         taskCommands.refusedWhileSyncing = [this] { return sync->RefusedWhileSyncing(L"Das Ändern der Aufgaben"); };
         taskCommands.openRequested = [this](std::filesystem::path const& document, int page) { explorerCommands->Open(document, page); };
-        tasks.showsDoneChanged = [this](bool shown)
+        // Gruppieren nach and Erledigte anzeigen are settings shared by both task views: a change in one shows in the other.
+        todoTab = std::make_unique<TodoTab>(window, taskCommands);
+        auto showDone = [this](bool shown)
         {
             settings.doneTasksShown = shown;
+            pane->Tasks().SetShowsDone(shown);
+            todoTab->View().SetShowsDone(shown);
             SaveSettings();
         };
-        tasks.groupingChanged = [this](TaskGrouping grouping)
+        auto group = [this](tasks::TaskGrouping grouping)
         {
-            settings.tasksGrouping = GroupingKey(grouping);
+            settings.tasksGrouping = tasks::GroupingKey(grouping);
+            pane->Tasks().SetGrouping(grouping);
+            todoTab->View().SetGrouping(grouping);
             SaveSettings();
         };
+        tasks.showsDoneChanged = showDone;
+        tasks.groupingChanged = group;
+        todoTab->View().showsDoneChanged = showDone;
+        todoTab->View().groupingChanged = group;
         tasks.SetShowsDone(settings.doneTasksShown);
-        tasks.SetGrouping(GroupingFromKey(settings.tasksGrouping));
-        todoTab = std::make_unique<TodoTab>(window, taskCommands);
-        todoTab->View().SetGrouping(GroupingFromKey(settings.tasksGrouping));
+        tasks.SetGrouping(tasks::GroupingFromKey(settings.tasksGrouping));
+        todoTab->View().SetShowsDone(settings.doneTasksShown);
+        todoTab->View().SetGrouping(tasks::GroupingFromKey(settings.tasksGrouping));
         todoTab->changed = [this]
         {
             UpdateTabs();
@@ -812,6 +840,16 @@ namespace xournal::app
 
     void MainWindow::OnCommand(int command)
     {
+        // While the todo.txt tab is shown, the commands that edit, navigate or search the (hidden) document do not run:
+        // their keys (Entf, Strg+V, Strg+Z, ...) were meant for the task list. Entf deletes the selected task (asked).
+        bool documentCommand = (command >= CmdUndo && command <= CmdFindPrevious) ||
+            (command >= CmdInsertPage && command <= CmdMovePageDown) || (command >= CmdFitWidth && command <= CmdForward);
+        if (todoTab && todoTab->IsShown() && documentCommand)
+        {
+            Log(std::format("command {} not run: the todo.txt tab is shown", command));
+            if (command == CmdDelete) todoTab->View().DeleteSelected();
+            return;
+        }
         if (command == CmdLargeToolbarIcons)
         {
             bool large = !settings.largeToolbarIcons;

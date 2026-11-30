@@ -1,4 +1,4 @@
-#include "TaskRows.h"
+#include "xournal/tasks/TaskRows.h"
 
 #include "xournal/base/Error.h"
 #include "xournal/base/Log.h"
@@ -11,7 +11,7 @@
 #include <iterator>
 #include <tuple>
 
-namespace xournal::app
+namespace xournal::tasks
 {
     namespace
     {
@@ -79,6 +79,15 @@ namespace xournal::app
             SYSTEMTIME now = Local();
             row.overdue = !row.task.done && (Key(*due) < Key(today) ||
                 (*due == today && time && std::tuple(time->hour, time->minute) < std::tuple<int, int>(now.wHour, now.wMinute)));
+            // Windows' dates start in 1601 (SystemTimeToFileTime, GetDateFormatEx fail before): an earlier due date (valid
+            // todo.txt) is long past and shown as written.
+            constexpr int FirstWindowsYear = 1601;
+            if (due->year < FirstWindowsYear)
+            {
+                row.dueDays = -1;
+                row.dueText = TodoTxt::FormatDate(*due);
+                return;
+            }
             row.dueDays = DaysBetween(today, *due);
             row.dueSoon = row.dueDays <= 1;
             std::wstring day = row.dueDays == 0 ? L"heute" : row.dueDays == 1 ? L"morgen" : DayText(*due);

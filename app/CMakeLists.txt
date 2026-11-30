@@ -20,7 +20,6 @@ add_executable(XournalStudio WIN32
     src/TaskFilterTree.cpp
     src/TodoTab.cpp
     src/TodoView.cpp
-    src/TaskRows.cpp
     src/TaskListView.cpp
     src/NewTaskForm.cpp
     src/TaskEditDialog.cpp
