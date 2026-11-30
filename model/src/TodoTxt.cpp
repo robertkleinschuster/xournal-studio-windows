@@ -104,6 +104,8 @@ namespace xournal
             return d <= days[m - 1] + (m == 2 && leap ? 1 : 0);
         }
 
+        // A date at the very start, followed by one space (taken) or the end of the line (todo.txt: "directly after
+        // priority and a space", "directly after the x, separated by a space"). Further spaces belong to the description.
         std::optional<Date> TakeDate(std::wstring_view& rest)
         {
             if (rest.size() >= 10)
@@ -111,11 +113,17 @@ namespace xournal
                 auto date = TodoTxt::ParseDate(rest.substr(0, 10));
                 if (date && (rest.size() == 10 || rest[10] == L' '))
                 {
-                    rest = Trim(rest.substr(10)); // only leading space can be left: the line was trimmed
+                    rest = rest.substr(std::min<size_t>(11, rest.size()));
                     return date;
                 }
             }
             return std::nullopt;
+        }
+
+        // "(A) " at the very start: an uppercase letter A-Z in parentheses followed by a space.
+        bool StartsWithPriority(std::wstring_view text)
+        {
+            return text.size() >= 4 && text[0] == L'(' && text[1] >= L'A' && text[1] <= L'Z' && text[2] == L')' && text[3] == L' ';
         }
 
         int HexValue(wchar_t c)
@@ -168,29 +176,51 @@ namespace xournal
     {
         bool IsCategory(std::wstring_view token) { return token.size() > 1 && token[0] == L'+'; }
 
-        std::wstring Encode(std::wstring_view text)
+        // A tag value: todo.txt's key:value values "must consist of non-whitespace characters", so every whitespace
+        // character is percent-encoded (its UTF-8 bytes, as Unescape reads them back), and so are '%' and '#' (the
+        // escape itself and doc:'s page mark). Everything else stays readable.
+        std::wstring Escape(std::wstring_view text)
         {
             std::wstring encoded;
-            for (size_t i = 0; i < text.size(); ++i)
+            for (wchar_t c : text)
             {
-                switch (wchar_t c = text[i])
+                if (c == L'/' && encoded.empty())
                 {
-                case L' ': encoded += L"%20"; break;
-                case L'%': encoded += L"%25"; break;
-                case L'#': encoded += L"%23"; break;
-                case L'\t': encoded += L"%09"; break;
-                case L'\n': encoded += L"%0A"; break;
-                case L'\r':
-                    encoded += L"%0A";
-                    if (i + 1 < text.size() && text[i + 1] == L'\n') ++i;
-                    break;
-                case L'/':
-                    encoded += encoded.empty() ? L"%2F" : L"/"; // "desc://..." would read as a link, not a tag
-                    break;
-                default: encoded += IsSpace(c) ? L"%20" : std::wstring(1, c); break;
+                    encoded += L"%2F"; // "key://..." is read as a link, not as a tag (AsTag/IsUrl)
+                    continue;
+                }
+                if (c != L'%' && c != L'#' && !IsSpace(c))
+                {
+                    encoded += c;
+                    continue;
+                }
+                char bytes[4]{};
+                int count = WideCharToMultiByte(CP_UTF8, 0, &c, 1, bytes, sizeof(bytes), nullptr, nullptr);
+                for (int i = 0; i < count; ++i)
+                {
+                    encoded += std::format(L"%{:02X}", static_cast<unsigned char>(bytes[i]));
                 }
             }
             return encoded;
+        }
+
+        // CR LF and CR as LF.
+        std::wstring WithLf(std::wstring_view text)
+        {
+            std::wstring result;
+            for (size_t i = 0; i < text.size(); ++i)
+            {
+                if (text[i] == L'\r')
+                {
+                    result += L'\n';
+                    if (i + 1 < text.size() && text[i + 1] == L'\n') ++i;
+                }
+                else
+                {
+                    result += text[i];
+                }
+            }
+            return result;
         }
     }
 
@@ -310,18 +340,22 @@ namespace xournal
 
     namespace TodoTxt
     {
+        // Exactly as the todo.txt format rules read a line: "x " (lowercase, followed by a space) at the very start marks
+        // it complete, then an optional completion date and - only after one - an optional creation date; otherwise an
+        // optional "(A) " priority at the very start, then an optional creation date. The rest is the description,
+        // verbatim (spaces included), so Format gives the line back unchanged.
         std::optional<TodoTask> Parse(std::wstring_view line)
         {
-            std::wstring_view rest = Trim(line);
-            if (rest.empty())
+            if (Trim(line).empty())
             {
                 return std::nullopt;
             }
+            std::wstring_view rest = line;
             TodoTask task;
             if (rest.starts_with(L"x "))
             {
                 task.done = true;
-                rest = Trim(rest.substr(2));
+                rest = rest.substr(2);
                 if (auto completed = TakeDate(rest))
                 {
                     task.completed = completed;
@@ -330,10 +364,10 @@ namespace xournal
             }
             else
             {
-                if (rest.size() >= 4 && rest[0] == L'(' && rest[1] >= L'A' && rest[1] <= L'Z' && rest[2] == L')' && rest[3] == L' ')
+                if (StartsWithPriority(rest))
                 {
                     task.priority = rest[1];
-                    rest = Trim(rest.substr(4));
+                    rest = rest.substr(4);
                 }
                 task.created = TakeDate(rest);
             }
@@ -406,8 +440,8 @@ namespace xournal
 
         std::wstring SetDetails(std::wstring_view description, std::wstring_view details)
         {
-            std::wstring_view trimmed = Trim(details);
-            return SetTag(description, L"desc", trimmed.empty() ? std::nullopt : std::optional(Encode(trimmed)));
+            std::wstring text = WithLf(Trim(details));
+            return SetTag(description, L"desc", text.empty() ? std::nullopt : std::optional(Escape(text)));
         }
 
         std::wstring TitleText(TodoTask const& task)
@@ -429,7 +463,7 @@ namespace xournal
             if (!task.done)
             {
                 changed.priority.reset();
-                if (rest.size() >= 4 && rest[0] == L'(' && rest[1] >= L'A' && rest[1] <= L'Z' && rest[2] == L')' && rest[3] == L' ')
+                if (StartsWithPriority(rest))
                 {
                     changed.priority = rest[1];
                     rest = Trim(rest.substr(4));
@@ -481,17 +515,7 @@ namespace xournal
         std::wstring DocumentLink(std::filesystem::path const& taskFile, std::filesystem::path const& document, int pageIndex)
         {
             std::wstring relative = Paths::WithForwardSlashes(Paths::Relative(Paths::DirectoryOf(taskFile), document));
-            std::wstring link;
-            for (wchar_t c : relative)
-            {
-                switch (c)
-                {
-                case L' ': link += L"%20"; break;
-                case L'%': link += L"%25"; break;
-                case L'#': link += L"%23"; break;
-                default: link += c; break;
-                }
-            }
+            std::wstring link = Escape(relative);
             return pageIndex >= 0 ? std::format(L"{}#p{}", link, pageIndex + 1) : link;
         }
 

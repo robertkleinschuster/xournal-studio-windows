@@ -135,5 +135,76 @@ namespace xournal::tests
         EXPECT_EQ(L"Blatt 3 +Mathe due:2026-11-20", TodoTxt::SetDetails(description, L" \r\n "));
         EXPECT_EQ(L"x desc:%2F/y", TodoTxt::SetDetails(L"x", L"//y")); // not read as a link
         EXPECT_EQ(L"//y", TodoTask{ .description = L"x desc:%2F/y" }.Details());
+        // Values hold no whitespace of any kind: a no-break space as its UTF-8 bytes, read back exactly.
+        std::wstring nbsp = TodoTxt::SetDetails(L"x", L"a b");
+        EXPECT_EQ(L"x desc:a%C2%A0b", nbsp);
+        EXPECT_EQ(L"a b", TodoTask{ .description = nbsp }.Details());
+    }
+
+    // Every example of the todo.txt format rules (github.com/todotxt/todo.txt, README.md), read as the rules say and
+    // written back unchanged.
+    struct SpecExample
+    {
+        wchar_t const* line;
+        bool done;
+        std::optional<wchar_t> priority;
+        std::optional<Date> completed, created;
+        wchar_t const* description;
+    };
+
+    class TodoTxtSpecExamples : public testing::TestWithParam<SpecExample> {};
+
+    TEST_P(TodoTxtSpecExamples, AreReadAsTheRulesSay)
+    {
+        auto const& example = GetParam();
+        auto task = TodoTxt::Parse(example.line);
+        ASSERT_TRUE(task);
+        EXPECT_EQ(example.done, task->done);
+        EXPECT_EQ(example.priority, task->priority);
+        EXPECT_EQ(example.completed, task->completed);
+        EXPECT_EQ(example.created, task->created);
+        EXPECT_EQ(example.description, task->description);
+        EXPECT_EQ(example.line, task->ToString());
+    }
+
+    INSTANTIATE_TEST_SUITE_P(TodoTxt, TodoTxtSpecExamples, testing::Values(
+        // Incomplete tasks, rule 1: a priority only at the very start, uppercase, followed by a space.
+        SpecExample{ L"(A) Thank Mom for the meatballs @phone", false, L'A', {}, {}, L"Thank Mom for the meatballs @phone" },
+        SpecExample{ L"@GroceryStore pies", false, {}, {}, {}, L"@GroceryStore pies" },
+        SpecExample{ L"Really gotta call Mom (A) @phone @someday", false, {}, {}, {}, L"Really gotta call Mom (A) @phone @someday" },
+        SpecExample{ L"(b) Get back to the boss", false, {}, {}, {}, L"(b) Get back to the boss" },
+        SpecExample{ L"(B)->Submit TPS report", false, {}, {}, {}, L"(B)->Submit TPS report" },
+        // Rule 2: the creation date directly after the priority and a space, or first.
+        SpecExample{ L"2011-03-02 Document +TodoTxt task format", false, {}, {}, Date{ 2011, 3, 2 }, L"Document +TodoTxt task format" },
+        SpecExample{ L"(A) 2011-03-02 Call Mom", false, L'A', {}, Date{ 2011, 3, 2 }, L"Call Mom" },
+        SpecExample{ L"(A) Call Mom 2011-03-02", false, L'A', {}, {}, L"Call Mom 2011-03-02" },
+        // Complete tasks: "x " lowercase at the very start; a completion date, then a creation date.
+        SpecExample{ L"x 2011-03-03 Call Mom", true, {}, Date{ 2011, 3, 3 }, {}, L"Call Mom" },
+        SpecExample{ L"x 2011-03-05 2011-03-03 Call Dad", true, {}, Date{ 2011, 3, 5 }, Date{ 2011, 3, 3 }, L"Call Dad" },
+        SpecExample{ L"x (A) pay water bill", true, {}, {}, {}, L"(A) pay water bill" },
+        SpecExample{ L"x pay gas bill pri:A", true, {}, {}, {}, L"pay gas bill pri:A" },
+        SpecExample{ L"x 2011-03-05 2011-03-03 pay electric bill pri:A", true, {}, Date{ 2011, 3, 5 }, Date{ 2011, 3, 3 }, L"pay electric bill pri:A" },
+        SpecExample{ L"x 2011-03-29 pay taxes", true, {}, Date{ 2011, 3, 29 }, {}, L"pay taxes" },
+        SpecExample{ L"xylophone lesson", false, {}, {}, {}, L"xylophone lesson" },
+        SpecExample{ L"X 2012-01-01 Make resolutions", false, {}, {}, {}, L"X 2012-01-01 Make resolutions" },
+        SpecExample{ L"(A) x Find ticket prices", false, L'A', {}, {}, L"x Find ticket prices" },
+        SpecExample{ L"x 2011-03-02 2011-03-01 Review Tim's pull request +TodoTxtTouch @github", true, {}, Date{ 2011, 3, 2 },
+            Date{ 2011, 3, 1 }, L"Review Tim's pull request +TodoTxtTouch @github" },
+        // Nothing but the very start counts, and "directly after ... a space" means one space: the rest is description.
+        SpecExample{ L" x 2011-03-03 Call Mom", false, {}, {}, {}, L" x 2011-03-03 Call Mom" },
+        SpecExample{ L" (A) Call Mom", false, {}, {}, {}, L" (A) Call Mom" },
+        SpecExample{ L"(A)  2011-03-02 Call Mom", false, L'A', {}, {}, L" 2011-03-02 Call Mom" },
+        SpecExample{ L"x  2011-03-03 Call Mom", true, {}, {}, {}, L" 2011-03-03 Call Mom" },
+        SpecExample{ L"2011-03-02  two spaces  kept ", false, {}, {}, Date{ 2011, 3, 2 }, L" two spaces  kept " }));
+
+    // Projects: '+' after a space (or at the start of the description), any non-whitespace, case-sensitive, several.
+    TEST(TodoTxt, ProjectsFollowTheRules)
+    {
+        EXPECT_EQ(L"Family", TodoTxt::Parse(L"(A) Call Mom +Family +PeaceLoveAndHappiness @iphone @phone")->Category());
+        EXPECT_FALSE(TodoTxt::Parse(L"Learn how to add 2+2")->Category());
+        EXPECT_EQ(L"GarageSale", TodoTxt::Parse(L"+GarageSale signs")->Category());
+        EXPECT_EQ(L"Ü-1:2", TodoTxt::Parse(L"x +Ü-1:2")->Category());
+        // key:value: the key has no colon, the value may (time:10:30).
+        EXPECT_EQ(L"10:30", TodoTxt::Parse(L"Test time:10:30")->Tag(L"time"));
     }
 }
