@@ -36,6 +36,18 @@ namespace xournal::app
 
     enum class TaskGrouping { Project, Context, Priority, Due, None };
 
+    /// What the todo.txt tab's filter shows: everything, one project, context, priority or due group (`value` as the
+    /// group's name: "+GET", "@uni", "(A)", "Überfällig", ...; the "Ohne ..." names select the tasks without one).
+    struct TaskFilter
+    {
+        TaskGrouping by = TaskGrouping::None;
+        std::wstring value;
+        bool operator==(TaskFilter const&) const = default;
+    };
+
+    /// The columns a list can be sorted by.
+    enum class TaskSort { Title, Priority, Projects, Contexts, Page, Due, Created, Completed };
+
     struct TaskGroup
     {
         std::wstring name;          // "+GET", "Ohne Projekt", "Erledigt", ...
@@ -52,6 +64,13 @@ namespace xournal::app
 
         /// The groups in their order; groups without tasks are left out.
         std::vector<TaskGroup> Groups(TaskGrouping grouping) const;
+        /// The rows the filter lets through: a project or context filter takes every task that has it (not only as its
+        /// first), done ones too; a priority or due filter only open tasks. Projects and contexts stay.
+        TaskRows Filtered(TaskFilter const& filter) const;
+        /// The rows sorted by a column (stable; empty values last in both directions); open before done stays.
+        TaskRows Sorted(TaskSort by, bool ascending) const;
+        /// The filters with tasks: every group name of the four axes with its count of open tasks.
+        std::vector<std::pair<TaskFilter, size_t>> FilterCounts() const;
 
         /// Sorted as File Explorer sorts names (CompareStringEx, numbers by value, ignoring case; ties ordinal).
         static bool NameBefore(std::wstring const& a, std::wstring const& b);

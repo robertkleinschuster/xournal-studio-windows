@@ -42,6 +42,9 @@ namespace xournal::app
 
         /// Gives the keyboard to the document after a document was opened (Entf is then meant for its selection).
         std::function<void()> focusDocument;
+        /// A file that is no document: true when the app shows it itself (todo.txt as its tab); otherwise it opens in its
+        /// Windows app.
+        std::function<bool(std::filesystem::path const&)> openInApp;
 
     private:
         void NewDocument(std::filesystem::path const& folder);

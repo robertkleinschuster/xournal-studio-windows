@@ -15,6 +15,8 @@ namespace xournal::tests
     using app::TaskGroup;
     using app::TaskGrouping;
     using app::TaskRows;
+    using app::TaskFilter;
+    using app::TaskSort;
 
     namespace
     {
@@ -69,6 +71,50 @@ namespace xournal::tests
             Summary(rows, TaskGrouping::None));
         auto groups = rows.Groups(TaskGrouping::Project);
         EXPECT_EQ(1u, groups[0].overdue);
+    }
+
+    // The todo.txt tab's filter, sorting and the counts its tree shows.
+    TEST(TaskRows, FiltersSortsAndCounts)
+    {
+        std::vector<std::wstring> lines = {
+            L"(B) 2026-11-01 Blatt 3 +Mathe @uni " + Due(1),
+            L"2026-11-02 HÜ +GET +Mathe @home " + Due(-2),
+            L"(A) 2026-11-03 Anrufen @phone",
+            L"x 2026-11-10 2026-11-01 Fertig +Mathe",
+        };
+        TaskRows rows = TaskRows::From(lines, L"C:\\work\\todo.txt", true);
+        auto titles = [](TaskRows const& r)
+        {
+            std::vector<std::wstring> t;
+            for (auto const& row : r.rows) t.push_back(row.title);
+            return t;
+        };
+        // A project filter takes every task that has it (not only as its first), done ones too.
+        EXPECT_EQ((std::vector<std::wstring>{ L"HÜ +Mathe @home", L"Blatt 3 @uni", L"Fertig" }),
+            titles(rows.Filtered({ TaskGrouping::Project, L"+Mathe" })));
+        EXPECT_EQ((std::vector<std::wstring>{ L"Anrufen @phone" }), titles(rows.Filtered({ TaskGrouping::Project, L"Ohne Projekt" })));
+        EXPECT_EQ((std::vector<std::wstring>{ L"Blatt 3 @uni" }), titles(rows.Filtered({ TaskGrouping::Priority, L"(B)" })));
+        EXPECT_EQ((std::vector<std::wstring>{ L"HÜ +Mathe @home" }), titles(rows.Filtered({ TaskGrouping::Due, L"Überfällig" })));
+        // Sorting: empty values last in both directions, done tasks after the open ones.
+        EXPECT_EQ((std::vector<std::wstring>{ L"Anrufen @phone", L"Blatt 3 @uni", L"HÜ +Mathe @home", L"Fertig" }),
+            titles(rows.Sorted(TaskSort::Priority, true)));
+        EXPECT_EQ((std::vector<std::wstring>{ L"Blatt 3 @uni", L"Anrufen @phone", L"HÜ +Mathe @home", L"Fertig" }),
+            titles(rows.Sorted(TaskSort::Priority, false)));
+        EXPECT_EQ((std::vector<std::wstring>{ L"Anrufen @phone", L"HÜ +Mathe @home", L"Blatt 3 @uni", L"Fertig" }),
+            titles(rows.Sorted(TaskSort::Created, false)));
+        // Counts of open tasks per filter.
+        auto counts = rows.FilterCounts();
+        auto count = [&](TaskFilter const& f) -> size_t
+        {
+            auto found = std::ranges::find(counts, f, &std::pair<TaskFilter, size_t>::first);
+            return found == counts.end() ? 0 : found->second;
+        };
+        EXPECT_EQ(2u, count({ TaskGrouping::Project, L"+Mathe" }));
+        EXPECT_EQ(1u, count({ TaskGrouping::Project, L"+GET" }));
+        EXPECT_EQ(1u, count({ TaskGrouping::Project, L"Ohne Projekt" }));
+        EXPECT_EQ(1u, count({ TaskGrouping::Context, L"@phone" }));
+        EXPECT_EQ(1u, count({ TaskGrouping::Due, L"Morgen" }));
+        EXPECT_EQ(0u, count({ TaskGrouping::Priority, L"(C)" }));
     }
 
     TEST(TaskRows, GroupingKeysRoundTrip)

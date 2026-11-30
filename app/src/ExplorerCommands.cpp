@@ -161,6 +161,10 @@ namespace xournal::app
             if (focusDocument) focusDocument(); // Entf is meant for the document then, not for the tree
             return;
         }
+        if (openInApp && openInApp(file))
+        {
+            return;
+        }
         // Other files open in their Windows app, as in File Explorer.
         SHELLEXECUTEINFOW info{ sizeof(info) };
         info.fMask = SEE_MASK_NOASYNC;

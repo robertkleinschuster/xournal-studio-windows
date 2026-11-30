@@ -1,0 +1,248 @@
+#include "TodoView.h"
+#include "DarkColors.h"
+
+#include "ChildControls.h"
+#include "Dialogs.h"
+#include "TasksPane.h"
+
+#include "xournal/base/Error.h"
+#include "xournal/base/Log.h"
+
+#include <commctrl.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <format>
+
+namespace xournal::app
+{
+    namespace
+    {
+        constexpr wchar_t ClassName[] = L"XournalStudioTodoView";
+        // FormId: the new task's text box; the form uses FormId .. FormId + 6.
+        enum ControlId : int { TreeId = 10, ListId, GroupId, GroupLabelId, ShowDoneId, ArchiveId, FormId = 20 };
+    }
+
+    TodoView::TodoView(HWND parent, TaskCommands& taskCommands) : commands(taskCommands)
+    {
+        HINSTANCE instance = GetModuleHandleW(nullptr);
+        WNDCLASSEXW wc{ sizeof(wc) };
+        if (!GetClassInfoExW(instance, ClassName, &wc))
+        {
+            wc = { sizeof(wc) };
+            wc.lpfnWndProc = Proc;
+            wc.hInstance = instance;
+            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+            wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+            wc.lpszClassName = ClassName;
+            if (!RegisterClassExW(&wc)) ThrowLastError("RegisterClassEx(todo view)");
+        }
+        window = CreateWindowExW(WS_EX_CONTROLPARENT, ClassName, L"todo.txt", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 0, 0, parent,
+            nullptr, instance, this);
+        if (!window) ThrowLastError("CreateWindowEx(todo view)");
+        ChildControls::PendingPaneWindow pending(window);
+        form = std::make_unique<NewTaskForm>(window, FormId);
+        form->submitted = [this] { Add(); };
+        filter = std::make_unique<TaskFilterTree>(window, TreeId);
+        filter->changed = [this] { Reload(); };
+        list = std::make_unique<TaskListView>(window, ListId, TaskListView::Columns::Full);
+        list->toggled = [this](TaskRow const& row) { commands.Toggle(row); };
+        list->renamed = [this](TaskRow const& row, std::wstring const& text) { commands.Rename(row, text); };
+        list->editRequested = [this](TaskRow const& row) { commands.Edit(window, row); };
+        list->linkRequested = [this](TaskRow const& row) { commands.Open(row); };
+        list->menuRequested = [this](TaskRow const& row, POINT screen) { commands.ShowMenu(window, row, screen); };
+        groupLabel = ChildControls::Create(window, WC_STATICW, L"Gruppieren nach:", SS_CENTERIMAGE, GroupLabelId);
+        groupBox = ChildControls::Create(window, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, GroupId);
+        for (auto const& choice : GroupingChoices)
+        {
+            if (ComboBox_AddString(groupBox, choice.text) < 0) ThrowHr("CB_ADDSTRING (todo grouping)", E_FAIL);
+        }
+        showDoneBox = ChildControls::Create(window, WC_BUTTONW, L"Erledigte anzeigen", WS_TABSTOP | BS_AUTOCHECKBOX, ShowDoneId);
+        archiveButton = ChildControls::Create(window, WC_BUTTONW, L"Erledigte archivieren…", WS_TABSTOP | BS_PUSHBUTTON, ArchiveId);
+        noFile = ChildControls::Create(window, WC_STATICW, L"Im Projektordner gibt es keine todo.txt.", SS_LEFT, 0);
+        SetGrouping(grouping);
+        commands.AddChangedListener([this] { Reload(); });
+        pending.Release();
+    }
+
+    TodoView::~TodoView()
+    {
+        if (window && IsWindow(window)) ChildControls::SetWindowData(window, nullptr);
+    }
+
+    void TodoView::SetGrouping(TaskGrouping value)
+    {
+        grouping = value;
+        for (int i = 0; i < static_cast<int>(std::size(GroupingChoices)); ++i)
+        {
+            if (GroupingChoices[i].grouping == value && ComboBox_SetCurSel(groupBox, i) == CB_ERR)
+                ThrowHr("CB_SETCURSEL (todo grouping)", E_FAIL);
+        }
+        Reload();
+    }
+
+    void TodoView::SetShowsDone(bool value)
+    {
+        showDone = value;
+        Button_SetCheck(showDoneBox, value ? BST_CHECKED : BST_UNCHECKED);
+        Reload();
+    }
+
+    // The filter tree on the left (from the top), the form and the options row above the list on the right; Windows'
+    // sizes (23 DIP controls, 7 DIP apart).
+    void TodoView::Layout()
+    {
+        RECT rc{};
+        if (!GetClientRect(window, &rc)) ThrowLastError("GetClientRect (todo view)");
+        int dpi = static_cast<int>(GetDpiForWindow(window));
+        auto px = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
+        int margin = px(8), gap = px(7), height = px(23);
+        int treeWidth = std::min(px(240), static_cast<int>(rc.right) / 3);
+        MoveWindow(filter->Window(), 0, 0, treeWidth, rc.bottom, TRUE);
+        int left = treeWidth + margin, width = std::max(0, static_cast<int>(rc.right) - left - margin);
+        MoveWindow(noFile, left, margin, width, px(40), TRUE);
+        int y = form->Layout(left, margin, std::min(width, px(520)), dpi);
+        // The options row; what does not fit goes to the next row (left-aligned, as the toolbar wraps).
+        int x = left, labelWidth = px(110), boxWidth = px(130), doneWidth = px(150), archiveWidth = px(160);
+        auto place = [&](HWND control, int controlWidth, int controlHeight, int before)
+        {
+            if (x > left && x + before + controlWidth > left + width)
+            {
+                x = left;
+                y += height + gap;
+                before = 0;
+            }
+            x += before;
+            MoveWindow(control, x, y, controlWidth, controlHeight, TRUE);
+            x += controlWidth;
+        };
+        place(groupLabel, labelWidth, height, 0);
+        place(groupBox, boxWidth, px(200), 0);
+        place(showDoneBox, doneWidth, height, 2 * gap);
+        place(archiveButton, archiveWidth, height, gap);
+        y += height + gap;
+        list->Layout(treeWidth, y, std::max(0, static_cast<int>(rc.right) - treeWidth), static_cast<int>(rc.bottom) - y, dpi);
+    }
+
+    void TodoView::Reload()
+    {
+        auto const* file = commands.File();
+        bool exists = false;
+        try
+        {
+            exists = file && file->Exists();
+        }
+        catch (...)
+        {
+            LogException("todo view: does todo.txt exist");
+        }
+        TaskRows rows = commands.Read(showDone);
+        form->Show(exists);
+        for (HWND control : { filter->Window(), list->Window(), groupLabel, groupBox, showDoneBox, archiveButton })
+            ShowWindow(control, exists ? SW_SHOW : SW_HIDE);
+        ShowWindow(noFile, exists ? SW_HIDE : SW_SHOW);
+        form->EnableLink(commands.currentPage && commands.currentPage().first.has_value());
+        form->SetProjects(rows.projects);
+        filter->Show(rows);
+        list->Show(rows.Filtered(filter->Selected()), grouping);
+        Layout();
+    }
+
+    void TodoView::Add()
+    {
+        if (commands.Add(form->Read())) form->Clear();
+    }
+
+    LRESULT TodoView::Handle(UINT message, WPARAM wp, LPARAM lp)
+    {
+        switch (message)
+        {
+        case WM_DPICHANGED_AFTERPARENT:
+            form->UpdateFonts();
+            for (HWND control : { groupLabel, groupBox, showDoneBox, archiveButton, noFile, filter->Window(), list->Window() })
+                ChildControls::UseMessageFont(control);
+            Layout();
+            return 0;
+        case WM_SIZE:
+            Layout();
+            return 0;
+        case WM_COMMAND:
+            if (form->OnCommand(LOWORD(wp))) return 0;
+            switch (LOWORD(wp))
+            {
+            case ShowDoneId:
+                showDone = Button_GetCheck(showDoneBox) == BST_CHECKED;
+                Reload();
+                return 0;
+            case ArchiveId:
+                commands.ArchiveDone(window);
+                return 0;
+            case GroupId:
+                if (HIWORD(wp) == CBN_SELCHANGE)
+                {
+                    int chosen = ComboBox_GetCurSel(groupBox);
+                    if (chosen >= 0 && chosen < static_cast<int>(std::size(GroupingChoices)))
+                    {
+                        grouping = GroupingChoices[chosen].grouping;
+                        Reload();
+                    }
+                }
+                return 0;
+            }
+            break;
+        case WM_NOTIFY:
+        {
+            auto const& note = *reinterpret_cast<NMHDR const*>(lp);
+            if (DarkColors::Enabled(window)) Dialogs::SetDarkCalendarPalette(note);
+            if (note.hwndFrom == list->Window()) return list->OnNotify(note);
+            if (note.hwndFrom == filter->Window()) return filter->OnNotify(note);
+            break;
+        }
+        case WM_ERASEBKGND:
+            if (DarkColors::Enabled(window))
+            {
+                if (!DarkColors::PaintBackground(window, reinterpret_cast<HDC>(wp))) ThrowHr("PaintBackground (todo view)", E_FAIL);
+                return TRUE;
+            }
+            break;
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX:
+            if (DarkColors::Enabled(window))
+                return reinterpret_cast<LRESULT>(DarkColors::ControlBrush(reinterpret_cast<HDC>(wp), DarkColors::Input));
+            break;
+        case WM_CTLCOLORBTN:
+            if (DarkColors::Enabled(window))
+                return reinterpret_cast<LRESULT>(DarkColors::ControlBrush(reinterpret_cast<HDC>(wp), DarkColors::Background));
+            break;
+        case WM_CTLCOLORSTATIC:
+            if (DarkColors::Enabled(window))
+                return reinterpret_cast<LRESULT>(DarkColors::ControlBrush(reinterpret_cast<HDC>(wp), DarkColors::Background));
+            SetBkColor(reinterpret_cast<HDC>(wp), GetSysColor(COLOR_WINDOW));
+            SetTextColor(reinterpret_cast<HDC>(wp), GetSysColor(COLOR_WINDOWTEXT));
+            return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+        }
+        return DefWindowProcW(window, message, wp, lp);
+    }
+
+    LRESULT CALLBACK TodoView::Proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
+    {
+        if (message == WM_NCCREATE)
+        {
+            if (!ChildControls::SetWindowData(hwnd, reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams)) return FALSE;
+        }
+        auto self = reinterpret_cast<TodoView*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (!self || !self->window || !self->list)
+        {
+            return DefWindowProcW(hwnd, message, wp, lp);
+        }
+        try
+        {
+            return self->Handle(message, wp, lp);
+        }
+        catch (...)
+        {
+            LogException(std::format("todo view: message 0x{:X}", message));
+            return 0;
+        }
+    }
+}

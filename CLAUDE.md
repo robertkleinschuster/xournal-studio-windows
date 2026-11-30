@@ -340,12 +340,18 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
 - Tasks: only `<project folder>/todo.txt`; no reminders, no date words in quick add. Shown with comctl32 in its
   standard look (user, 2026-11-20: "nutze da die win32 komponenten passender"): a report-view ListView with column
   headers, check boxes, info tips and in-place editing (F2). A double-click opens the edit dialog; the form above it in
-  Windows' control sizes. **Categories and descriptions** (user, 2026-11-30: "Titel, Kategorie (optional), Beschreibung
-  (optional)"; "kategorien können auch Tags sein"): category = the first todo.txt `+project` tag, offered in a combo box
-  once used anywhere in the file; the list groups by category (then Ohne Kategorie, Erledigt; overdue = a count in the
-  header and the red date). Description = one `desc:` tag, percent-encoded like `doc:` (line break %0A), so the task
-  stays one line other todo.txt apps keep. Optional dates: a "Fällig am:" check box enabling the date picker (user:
-  `DTS_SHOWNONE`'s check box inside the picker "sieht komisch aus").
+  Windows' control sizes. **todo.txt spec compliance** (user, 2026-11-30: "vollständige compliance zum todo.txt spec",
+  "verwende die todo.txt begriffe"): lines are read exactly by the format rules (github.com/todotxt/todo.txt README:
+  `x `/priority/dates only at the very start, one space; the description verbatim; every spec example is a unit test);
+  the UI says Projekt (+), Kontext (@), Priorität, Fällig, Erstellt, Erledigt. A task's project field = its first
+  `+project`; no notes field (user chose "weglassen": one line = one task). Tag values hold no whitespace (doc: encodes
+  every whitespace as UTF-8 %XX). Optional dates: a "Fällig am:" check box enabling the date picker (user:
+  `DTS_SHOWNONE`'s check box "sieht komisch aus"). **Two views** (user, 2026-11-30, "Filter + Tabelle", as sleek/
+  Simpletask): the Aufgaben pane is the compact one (Gruppieren nach Projekt/Kontext/Priorität/Fälligkeit/Keine - a
+  setting; a Seite column whose click opens the linked page - "wichtig"; Priorität in the context menu; Vollansicht
+  öffnen); a double-click on todo.txt in the explorer (or Vollansicht öffnen) opens the **todo.txt tab** after the
+  document tabs (`TodoTab`/`TodoView`: filter tree with counts, all columns sortable by header click, Erledigte
+  archivieren = moved to done.txt next to it, as todo.txt tools archive). Changes are `TaskCommands`' (shared).
 - The page in view is outlined in documents with more than one page.
 - **PDF text with the mouse** (user, 2026-11-20: "dass die maus pdf text auswählen kann ... in die zwischenablage"):
   `PdfTextSelection` on InkPages' `mouseClaims`/`mouseGesture` (a drag or double/triple click InkPages hands over where
@@ -383,7 +389,7 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   144 DPI), so layout that only fits at 150 % shows up there (what else the runner offers: global CLAUDE.md).
 - Tests: `InkRoundTripTest`, `DocumentFlowsTest`, `PagesFlowTest`, `PagesPaneTest`, `PdfNavigationTest`,
   `PdfTextSelectTest` (a generated PDF: double click = word on the clipboard, a drag = a piece, a drag on ink = lasso),
-  `TextToolTest`, `ClipboardTest`, `TasksTest`, `RecoveryTest`, `ExplorerTest` (+ `New-TestRepository.ps1`: a bare
+  `TextToolTest`, `ClipboardTest`, `TasksTest`, `TodoViewTest` (the todo.txt tab), `RecoveryTest`, `ExplorerTest` (+ `New-TestRepository.ps1`: a bare
   upstream `remote.git` two commits ahead and one local commit – the sync button's counts; restore, cut/copy/paste),
   `InstallerTest` (the installer, sandbox only). A test declares extra files in a `# Data: examples\X.pdf` line
   (`UiTests\TestData.ps1`, used by both runners); `examples\Schaltungen.*` always comes along. Scripts dot-source

@@ -101,8 +101,9 @@ namespace xournal::app
             ? std::vector{ Column::Title, Column::Priority, Column::Projects, Column::Contexts, Column::Page, Column::Due,
                 Column::Created, Column::Completed }
             : std::vector{ Column::Title, Column::Page, Column::Due };
+        sortable = set == Columns::Full;
         list = ChildControls::Create(parent, WC_LISTVIEWW, L"Aufgaben", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
-            LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | LVS_EDITLABELS, id);
+            LVS_SHOWSELALWAYS | (sortable ? 0 : LVS_NOSORTHEADER) | LVS_EDITLABELS, id);
         ListView_SetExtendedListViewStyle(list, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_INFOTIP | LVS_EX_LABELTIP |
             LVS_EX_DOUBLEBUFFER);
         HRESULT hr = SetWindowTheme(list, L"Explorer", nullptr); // File Explorer's look: selection, group headers
@@ -153,7 +154,8 @@ namespace xournal::app
         for (int i = 1; i < static_cast<int>(columns.size()); ++i) others += ListView_GetColumnWidth(list, i);
         RECT client{};
         if (!GetClientRect(list, &client)) ThrowLastError("GetClientRect (task list)");
-        int titleWidth = std::max(MulDiv(80, static_cast<int>(dpi), 96), static_cast<int>(client.right) - others);
+        // At least 80 DIP (compact) or 220 DIP (full: the list scrolls sideways rather than cut every title).
+        int titleWidth = std::max(MulDiv(sortable ? 220 : 80, static_cast<int>(dpi), 96), static_cast<int>(client.right) - others);
         if (ListView_GetColumnWidth(list, 0) != titleWidth && !ListView_SetColumnWidth(list, 0, titleWidth))
             ThrowHr("LVM_SETCOLUMNWIDTH (task titles)", E_FAIL);
     }
@@ -178,12 +180,36 @@ namespace xournal::app
         return {};
     }
 
-    void TaskListView::Show(TaskRows const& shown, TaskGrouping grouping) try
+    void TaskListView::Show(TaskRows const& given, TaskGrouping by)
+    {
+        source = given;
+        grouping = by;
+        Fill();
+    }
+
+    // The header's arrow on the sorted column (HDF_SORTUP / HDF_SORTDOWN, as File Explorer shows it).
+    void TaskListView::ShowSortArrow()
+    {
+        HWND header = ListView_GetHeader(list);
+        if (!header) return;
+        for (int i = 0; i < static_cast<int>(columns.size()); ++i)
+        {
+            HDITEMW item{ HDI_FORMAT };
+            if (!Header_GetItem(header, i, &item)) ThrowHr("HDM_GETITEM (task sort)", E_FAIL);
+            item.fmt &= ~(HDF_SORTUP | HDF_SORTDOWN);
+            if (sort && static_cast<int>(columns[static_cast<size_t>(i)]) == static_cast<int>(*sort))
+                item.fmt |= ascending ? HDF_SORTUP : HDF_SORTDOWN;
+            if (!Header_SetItem(header, i, &item)) ThrowHr("HDM_SETITEM (task sort)", E_FAIL);
+        }
+    }
+
+    void TaskListView::Fill() try
     {
         filling = true;
         fitted = false;
         ChildControls::BatchRedraw redraw(list);
         if (!ListView_DeleteAllItems(list)) ThrowHr("LVM_DELETEALLITEMS (tasks)", E_FAIL);
+        TaskRows shown = sort ? source.Sorted(*sort, ascending) : source;
         rows = shown.rows;
         ListView_RemoveAllGroups(list);
         int item = 0, groupId = 0;
@@ -220,6 +246,7 @@ namespace xournal::app
             }
         }
         FitColumns();
+        if (sortable) ShowSortArrow();
         filling = false;
     }
     catch (...)
@@ -406,6 +433,18 @@ namespace xournal::app
                 menuRequested(*row, screen);
             }
             return TRUE;
+        }
+        case LVN_COLUMNCLICK:
+        {
+            // A header click sorts by that column; again: the other way round.
+            int column = reinterpret_cast<NMLISTVIEW const&>(note).iSubItem;
+            if (!sortable || column < 0 || static_cast<size_t>(column) >= columns.size()) return 0;
+            auto by = static_cast<TaskSort>(columns[static_cast<size_t>(column)]);
+            ascending = sort == by ? !ascending : true;
+            sort = by;
+            Log(std::format("tasks: sort by column {} {}", column, ascending ? "ascending" : "descending"));
+            UiQueue::Post("tasks: sort", [this] { Fill(); });
+            return 0;
         }
         case NM_CUSTOMDRAW:
             return OnCustomDraw(const_cast<NMLVCUSTOMDRAW&>(reinterpret_cast<NMLVCUSTOMDRAW const&>(note)));

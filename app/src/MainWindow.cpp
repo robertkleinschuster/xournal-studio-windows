@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include "xournal/project/ProjectFiles.h"
+
 #include "AppFolder.h"
 #include "AppToolbar.h"
 #include "ChildControls.h"
@@ -155,11 +157,22 @@ namespace xournal::app
         };
         session->message = [this](std::wstring const& text, MessageKind kind) { Message(text, kind); };
         tabStrip = std::make_unique<TabStrip>(window);
+        // The todo.txt tab (when open) comes after the documents' tabs: index TabCount().
         tabStrip->chosen = [this](int tab)
         {
+            if (todoTab && tab == session->TabCount())
+            {
+                todoTab->Open(session->Document().get());
+                return;
+            }
+            if (todoTab) todoTab->Hide();
             if (!session->Activate(tab)) UpdateTabs(); // could not leave the shown one: the strip goes back to it
         };
-        tabStrip->closeRequested = [this](int tab) { session->CloseTab(tab); };
+        tabStrip->closeRequested = [this](int tab)
+        {
+            if (todoTab && tab == session->TabCount()) todoTab->Close();
+            else session->CloseTab(tab);
+        };
         tabStrip->closeOthersRequested = [this](int keep) { CloseOtherTabs(keep); };
         session->tabsChanged = [this]
         {
@@ -395,7 +408,16 @@ namespace xournal::app
         int documentWidth = static_cast<int>(std::max(0L, rc.right - paneWidth));
         int tabsHeight = std::min<int>(tabStrip->Height(), static_cast<int>(height));
         MoveWindow(tabStrip->Window(), paneWidth, top, documentWidth, tabsHeight, TRUE);
-        MoveWindow(surface->Window(), paneWidth, top + tabsHeight, documentWidth, std::max(0, static_cast<int>(height) - tabsHeight), TRUE);
+        int documentHeight = std::max(0, static_cast<int>(height) - tabsHeight);
+        bool todoShown = todoTab && todoTab->IsShown();
+        if (todoTab)
+        {
+            HWND todo = todoTab->View().Window();
+            MoveWindow(todo, paneWidth, top + tabsHeight, documentWidth, documentHeight, TRUE);
+            ShowWindow(todo, todoShown ? SW_SHOW : SW_HIDE);
+        }
+        MoveWindow(surface->Window(), paneWidth, top + tabsHeight, documentWidth, documentHeight, TRUE);
+        ShowWindow(surface->Window(), todoShown ? SW_HIDE : SW_SHOW);
     }
 
     void MainWindow::SetPaneOpen(bool open)
@@ -489,7 +511,8 @@ namespace xournal::app
     void MainWindow::UpdateTitle()
     {
         if (!session) return;
-        SetWindowTextW(window, session->Title().c_str());
+        if (todoTab) todoTab->DocumentShown(session->Document().get()); // another document came into view
+        SetWindowTextW(window, todoTab && todoTab->IsShown() ? L"todo.txt – Xournal Studio" : session->Title().c_str());
         settings.lastFile = session->FilePath();
         if (pane) pane->SetCurrentFile(session->PlaceKey());
         UpdateTabs();
@@ -505,12 +528,28 @@ namespace xournal::app
             auto file = session->TabFile(i);
             entries.push_back({ session->TabName(i), file ? file->native() : std::wstring(), session->TabModified(i) });
         }
-        tabStrip->Set(entries, session->ActiveTab());
+        bool todoShown = todoTab && todoTab->IsShown();
+        if (todoTab && todoTab->IsOpen())
+        {
+            auto const* file = pane->Tasks().Commands().File();
+            entries.push_back({ L"todo.txt", file ? file->Path().native() : std::wstring(), false });
+        }
+        tabStrip->Set(entries, todoShown ? session->TabCount() : session->ActiveTab());
     }
 
-    // "Andere schließen": every other tab is closed (each with changes asks; Abbrechen stops).
+    // "Andere schließen": every other tab is closed (each with changes asks; Abbrechen stops). Kept the todo.txt tab: the
+    // documents are closed (the last leaves a new one, as closing it always does).
     void MainWindow::CloseOtherTabs(int keep)
     {
+        if (todoTab && keep == session->TabCount())
+        {
+            for (int count = session->TabCount(); count > 0; --count)
+            {
+                if (!session->CloseTab(0)) return;
+            }
+            return;
+        }
+        if (todoTab) todoTab->Close();
         auto kept = session->Documents().at(static_cast<size_t>(keep));
         while (session->TabCount() > 1)
         {
@@ -521,6 +560,11 @@ namespace xournal::app
 
     void MainWindow::SwitchTab(int step)
     {
+        if (todoTab && todoTab->IsShown())
+        {
+            todoTab->Hide(); // back to the documents (the one shown before)
+            return;
+        }
         int count = session->TabCount();
         if (count > 1) session->Activate((session->ActiveTab() + step + count) % count);
     }
@@ -646,12 +690,24 @@ namespace xournal::app
         projectExplorer = std::make_unique<ProjectExplorer>(pane->Explorer());
         projectExplorer->refreshed = [this]
         {
-            pane->Tasks().Reload();
+            pane->Tasks().Commands().NotifyChanged(); // both task views show the file again
             pane->UpdateCurrentFileButton();
             UpdateSyncButton();
         };
         explorerCommands = std::make_unique<ExplorerCommands>(window, *session, *sync, *projectExplorer, pane->Explorer(), messages);
-        explorerCommands->focusDocument = [this] { SetFocus(surface->Window()); };
+        explorerCommands->focusDocument = [this]
+        {
+            if (todoTab) todoTab->Hide(); // a document was opened (or chosen again) in the explorer: it is shown
+            SetFocus(surface->Window());
+        };
+        // todo.txt of the project folder opens as the todo.txt tab (other files in their Windows app).
+        explorerCommands->openInApp = [this](std::filesystem::path const& file)
+        {
+            auto const* tasksFile = pane->Tasks().Commands().File();
+            if (!todoTab || !tasksFile || !project::ProjectFiles::SamePath(file, tasksFile->Path())) return false;
+            todoTab->Open(session->Document().get());
+            return true;
+        };
         explorerCommands->scrollToPage = [this](int page) { surface->ScrollToPage(page); };
         pane->Explorer().requested = [this](ExplorerRequest const& request) { explorerCommands->Run(request); };
         pane->syncRequested = [this] { OnCommand(CmdSync); };
@@ -674,6 +730,17 @@ namespace xournal::app
         };
         tasks.SetShowsDone(settings.doneTasksShown);
         tasks.SetGrouping(GroupingFromKey(settings.tasksGrouping));
+        todoTab = std::make_unique<TodoTab>(window, taskCommands);
+        todoTab->View().SetGrouping(GroupingFromKey(settings.tasksGrouping));
+        todoTab->changed = [this]
+        {
+            UpdateTabs();
+            UpdateTitle();
+            Layout();
+            if (todoTab->IsShown()) SetFocus(todoTab->View().Window());
+            else SetFocus(surface->Window());
+        };
+        tasks.fullViewRequested = [this] { todoTab->Open(session->Document().get()); };
         SetProjectFolder(settings.projectFolder);
 
         recovery = std::make_unique<RecoveryCopies>(window, AppFolder::Path(), *session, *view, messages);
@@ -770,7 +837,10 @@ namespace xournal::app
         {
         case CmdNew: session->New(); break;
         case CmdOpen: session->Open(); break;
-        case CmdCloseTab: session->CloseTab(session->ActiveTab()); break;
+        case CmdCloseTab:
+            if (todoTab && todoTab->IsShown()) todoTab->Close();
+            else session->CloseTab(session->ActiveTab());
+            break;
         case CmdNextTab: SwitchTab(1); break;
         case CmdPreviousTab: SwitchTab(-1); break;
         case CmdSave: session->Save(); break;
@@ -987,6 +1057,7 @@ namespace xournal::app
             recovery.reset();
             explorerCommands.reset();
             remoteFetch.reset();
+            todoTab.reset(); // before the pane: its view listens to the pane's task commands
             projectExplorer.reset();
             sync.reset();
             // The feature classes that hold the surface go before it (the view takes its callbacks back).

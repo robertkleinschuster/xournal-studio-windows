@@ -235,6 +235,130 @@ namespace xournal::app
         return groups;
     }
 
+    namespace
+    {
+        bool Passes(TaskRow const& row, TaskFilter const& filter)
+        {
+            auto has = [&](std::vector<std::wstring> const& names, wchar_t mark)
+            {
+                if (filter.value == WithoutName(filter.by)) return names.empty();
+                return std::ranges::any_of(names, [&](std::wstring const& n) { return mark + n == filter.value; });
+            };
+            switch (filter.by)
+            {
+            case TaskGrouping::None: return true;
+            case TaskGrouping::Project: return has(row.projects, L'+');
+            case TaskGrouping::Context: return has(row.contexts, L'@');
+            case TaskGrouping::Priority:
+            case TaskGrouping::Due:
+                if (row.task.done) return false;
+                return GroupName(row, filter.by).value_or(WithoutName(filter.by)) == filter.value;
+            }
+            return true;
+        }
+
+        std::optional<std::tuple<int, int, int>> SortDate(TaskRow const& row, TaskSort by)
+        {
+            std::optional<Date> date = by == TaskSort::Due ? row.task.Due() : by == TaskSort::Created ? row.task.created : row.task.completed;
+            return date ? std::optional(Key(*date)) : std::nullopt;
+        }
+
+        std::wstring const* SortName(TaskRow const& row, TaskSort by)
+        {
+            auto const& names = by == TaskSort::Projects ? row.projects : row.contexts;
+            return names.empty() ? nullptr : &names.front();
+        }
+
+        bool IsEmpty(TaskRow const& row, TaskSort by)
+        {
+            switch (by)
+            {
+            case TaskSort::Title: return row.title.empty();
+            case TaskSort::Priority: return !row.task.priority;
+            case TaskSort::Projects:
+            case TaskSort::Contexts: return !SortName(row, by);
+            case TaskSort::Page: return !row.link;
+            case TaskSort::Due:
+            case TaskSort::Created:
+            case TaskSort::Completed: return !SortDate(row, by);
+            }
+            return true;
+        }
+
+        // Both values present: -1, 0 or 1.
+        int Compare(TaskRow const& a, TaskRow const& b, TaskSort by)
+        {
+            auto order = [](auto const& x, auto const& y) { return x < y ? -1 : y < x ? 1 : 0; };
+            auto names = [](std::wstring const& x, std::wstring const& y)
+            {
+                return x == y ? 0 : TaskRows::NameBefore(x, y) ? -1 : 1;
+            };
+            switch (by)
+            {
+            case TaskSort::Title: return names(a.title, b.title);
+            case TaskSort::Priority: return order(*a.task.priority, *b.task.priority);
+            case TaskSort::Projects:
+            case TaskSort::Contexts: return names(*SortName(a, by), *SortName(b, by));
+            case TaskSort::Page:
+            {
+                int file = names(a.link->first.native(), b.link->first.native());
+                return file ? file : order(a.link->second, b.link->second);
+            }
+            case TaskSort::Due:
+            case TaskSort::Created:
+            case TaskSort::Completed: return order(*SortDate(a, by), *SortDate(b, by));
+            }
+            return 0;
+        }
+    }
+
+    TaskRows TaskRows::Filtered(TaskFilter const& filter) const
+    {
+        TaskRows result;
+        result.projects = projects;
+        result.contexts = contexts;
+        for (auto const& row : rows)
+        {
+            if (Passes(row, filter)) result.rows.push_back(row);
+        }
+        return result;
+    }
+
+    TaskRows TaskRows::Sorted(TaskSort by, bool ascending) const
+    {
+        auto before = [&](TaskRow const& a, TaskRow const& b)
+        {
+            if (a.task.done != b.task.done) return !a.task.done; // open first
+            bool emptyA = IsEmpty(a, by), emptyB = IsEmpty(b, by);
+            if (emptyA || emptyB) return !emptyA && emptyB;    // empty values last, in both directions
+            int order = Compare(a, b, by);
+            return ascending ? order < 0 : order > 0;
+        };
+        TaskRows result = *this;
+        std::ranges::stable_sort(result.rows, before);
+        return result;
+    }
+
+    std::vector<std::pair<TaskFilter, size_t>> TaskRows::FilterCounts() const
+    {
+        std::vector<std::pair<TaskFilter, size_t>> counts;
+        auto add = [&](TaskGrouping by, std::wstring const& name)
+        {
+            TaskFilter filter{ by, name };
+            size_t count = static_cast<size_t>(std::ranges::count_if(rows, [&](TaskRow const& r) { return !r.task.done && Passes(r, filter); }));
+            if (count > 0) counts.push_back({ filter, count });
+        };
+        for (auto const& p : projects) add(TaskGrouping::Project, L"+" + p);
+        add(TaskGrouping::Project, WithoutName(TaskGrouping::Project));
+        for (auto const& c : contexts) add(TaskGrouping::Context, L"@" + c);
+        add(TaskGrouping::Context, WithoutName(TaskGrouping::Context));
+        for (wchar_t p = L'A'; p <= L'Z'; ++p) add(TaskGrouping::Priority, std::format(L"({})", p));
+        add(TaskGrouping::Priority, WithoutName(TaskGrouping::Priority));
+        for (auto name : { L"Überfällig", L"Heute", L"Morgen", L"Später" }) add(TaskGrouping::Due, name);
+        add(TaskGrouping::Due, WithoutName(TaskGrouping::Due));
+        return counts;
+    }
+
     wchar_t const* GroupingKey(TaskGrouping grouping)
     {
         switch (grouping)

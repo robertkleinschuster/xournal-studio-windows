@@ -4,7 +4,8 @@
 // headers, check boxes = done, full-row selection) with group view: TaskRows::Groups under the chosen grouping, each
 // header with its count and how many are overdue. Two sets of columns:
 // - Compact (the Aufgaben side pane): Aufgabe, Seite, Fällig.
-// - Full (the todo.txt tab): Aufgabe, Priorität, Projekte, Kontexte, Seite, Fällig, Erstellt, Erledigt.
+// - Full (the todo.txt tab): Aufgabe, Priorität, Projekte, Kontexte, Seite, Fällig, Erstellt, Erledigt; a click on a
+//   column header sorts by it (again: the other way round; the header shows the arrow), within the groups.
 // The title shows the task's priority as todo.txt writes it ("(A) ..."); the Seite column the linked page ("S. 3") in
 // the link color - a click or tap on it opens the page; the due column "heute 10:00", "morgen", "Mo 24.11." (overdue
 // red, today/tomorrow in the accent color, done tasks gray); the info tip has it all. F2 or a click on the selected row
@@ -49,16 +50,23 @@ namespace xournal::app
         std::function<void(TaskRow const&, POINT screen)> menuRequested;
 
     private:
-        enum class Column { Title, Priority, Projects, Contexts, Page, Due, Created, Completed };
+        enum class Column { Title, Priority, Projects, Contexts, Page, Due, Created, Completed }; // as TaskSort
 
         TaskRow const* RowOfItem(int item) const;
+        void Fill();
+        void ShowSortArrow();
         std::wstring CellText(TaskRow const& row, Column column) const;
         LRESULT OnCustomDraw(NMLVCUSTOMDRAW& draw);
         void FitColumns();
 
         HWND list = nullptr;
         std::vector<Column> columns;
-        std::vector<TaskRow> rows;
+        bool sortable = false;
+        std::optional<TaskSort> sort;
+        bool ascending = true;
+        TaskRows source;            // as given to Show (unsorted)
+        TaskGrouping grouping = TaskGrouping::Project;
+        std::vector<TaskRow> rows;  // as shown (sorted)
         bool fitted = false;
         UINT columnsDpi = 0;
         bool filling = false; // the check boxes change while the list is filled: not the user's

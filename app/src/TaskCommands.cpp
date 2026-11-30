@@ -196,6 +196,47 @@ namespace xournal::app
         });
     }
 
+    void TaskCommands::ArchiveDone(HWND owner)
+    {
+        if (!file) return;
+        std::vector<std::wstring> done;
+        try
+        {
+            for (auto const& line : file->ReadLines())
+            {
+                if (auto task = TodoTxt::Parse(line); task && task->done) done.push_back(line);
+            }
+        }
+        catch (...)
+        {
+            LogException("tasks: read for archiving");
+            messages(L"todo.txt konnte nicht gelesen werden (Einzelheiten in errors.log).", MessageKind::Error);
+            return;
+        }
+        if (done.empty())
+        {
+            messages(L"Es gibt keine erledigten Aufgaben zum Archivieren.", MessageKind::Info);
+            return;
+        }
+        if (!Questions::Confirm(owner, L"Erledigte Aufgaben archivieren?",
+            std::format(L"{} erledigte Aufgabe(n) werden aus der todo.txt in die done.txt daneben verschoben.", done.size()),
+            L"Archivieren"))
+        {
+            return;
+        }
+        tasks::TaskFile archive(file->Path().parent_path() / L"done.txt");
+        Change("archive done tasks", [&](tasks::TaskFile& f)
+        {
+            bool all = true;
+            for (auto const& line : done)
+            {
+                archive.Append(line);
+                all = f.Remove(line) && all;
+            }
+            return all;
+        });
+    }
+
     void TaskCommands::ShowMenu(HWND owner, TaskRow const& row, POINT screen)
     {
         HMENU priorities = CreatePopupMenu();

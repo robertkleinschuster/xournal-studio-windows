@@ -44,6 +44,9 @@ namespace xournal::app
         void Delete(HWND owner, TaskRow const& row);
         void Open(TaskRow const& row);
         void CreateTaskFile();
+        /// Erledigte archivieren (asked first): the done tasks move to done.txt next to todo.txt, as todo.txt tools
+        /// archive - each line appended there first, then removed here (nothing is lost if a step fails).
+        void ArchiveDone(HWND owner);
         /// The task's context menu: Verknüpfte Seite öffnen (the default when linked), Bearbeiten…, Priorität (A-E,
         /// Keine), Löschen.
         void ShowMenu(HWND owner, TaskRow const& row, POINT screen);

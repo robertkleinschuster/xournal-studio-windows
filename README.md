@@ -183,14 +183,21 @@ the window's parts to feature classes:
   dialog. A small comctl32 toolbar above the list moves the selected page with "Nach oben" / "Nach unten", using
   InkPages' Segoe Fluent Icons renderer. The list's context menu
   inserts, moves and deletes pages.
-- `TasksPane` (the Aufgaben tab, `<project>/todo.txt`): `NewTaskForm` (title box with cue banner, a Kategorie combo
-  box offering the categories already used, an optional due date = "Fällig am:" check box enabling the date picker,
-  Hinzufügen, link to the page in view) above a `TaskListView` - a comctl32 ListView in report view with the
-  Explorer theme, column headers Aufgabe / Fällig, check boxes (done), a group per category, then Ohne Kategorie (Offen
-  when no task has one) and Erledigt, each with its count and overdue count,
-  info tips (with the description), in-place editing (F2; the priority read back as todo.txt writes it, due:, doc: and desc: kept - `TodoTxt::EditText`/`WithEditText`) - and "Erledigte anzeigen" below; `TaskEditDialog` (a double-click on a
-  row or Bearbeiten in its context menu) edits all of a task: title, category, description, due date, link. Category =
-  the first `+project` tag, description = a percent-encoded `desc:` tag (`TodoTxt`), so a task stays one todo.txt line. Only the changed line is rewritten (`TaskFile`).
+- Tasks (`<project>/todo.txt`, read and written by the todo.txt format rules - `TodoTxt`; todo.txt's terms: Projekt,
+  Kontext, Priorität). `TaskCommands` makes every change (only the changed line is rewritten - `TaskFile`) and tells the
+  views to show the file again; `TaskRows` turns the lines into rows, groups (by first project, context, priority, due
+  date or none), filters, sorts and counts them (unit-tested). Two views:
+  - `TasksPane` (the Aufgaben tab, compact): `NewTaskForm` (text box with cue banner, a Projekt combo box offering the
+    projects already used, an optional due date = "Fällig am:" check box enabling the date picker, Hinzufügen, link to
+    the page in view) above a compact `TaskListView` (comctl32 report view, Explorer theme, check boxes = done, groups
+    with counts and overdue counts, columns Aufgabe / Seite / Fällig - a click on Seite opens the linked page, info
+    tips, F2 in-place editing), below Gruppieren nach, Erledigte anzeigen, Vollansicht öffnen.
+  - `TodoTab` + `TodoView` (the todo.txt tab after the document tabs; a double-click on todo.txt in the explorer or
+    Vollansicht öffnen): `TaskFilterTree` (Alle Aufgaben, Projekte, Kontexte, Priorität, Fälligkeit with counts), the
+    form, Gruppieren nach, Erledigte anzeigen, Erledigte archivieren (to done.txt) and a full `TaskListView` (all columns,
+    sorted by a header click).
+  `TaskEditDialog` (a double-click on a row or Bearbeiten in its context menu) edits a task's text, priority, project,
+  due date and link; the context menu also sets the priority and opens the linked page.
 - The viewer (PDF-viewer behaviour with mouse and keyboard; InkPages scrolls with the keys, pans with the middle
   button and gives the cursor over links): `StatusBar` (comctl32, no grip; right-aligned "Seite n von m" and the zoom, 100 % = the
   page's real size; a double-click on the page asks for Gehe zu Seite), `ViewNavigation` (zoom commands - Strg+Plus/

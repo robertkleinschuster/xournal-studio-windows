@@ -28,6 +28,7 @@
 #include "StatusBar.h"
 #include "SyncController.h"
 #include "TabStrip.h"
+#include "TodoTab.h"
 #include "MessageKind.h"
 #include "ViewNavigation.h"
 
@@ -125,5 +126,6 @@ namespace xournal::app
         std::unique_ptr<ProjectExplorer> projectExplorer;
         std::unique_ptr<ExplorerCommands> explorerCommands;
         std::unique_ptr<RecoveryCopies> recovery;
+        std::unique_ptr<TodoTab> todoTab;
     };
 }
