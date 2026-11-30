@@ -3,7 +3,8 @@
 // The Aufgaben tab (the compact view of todo.txt; the todo.txt tab is the full one): a NewTaskForm above a compact
 // TaskListView, below it "Gruppieren nach" (Projekt, Kontext, Priorität, Fälligkeit, Keine - todo.txt's axes),
 // "Erledigte anzeigen" and "Vollansicht öffnen". The changes are TaskCommands' (owned here, shared with the todo.txt tab);
-// the pane shows the file again after each of them.
+// the pane shows the file again after each of them. While the todo.txt tab is in view the pane says so instead of
+// showing the same list a second time.
 
 #include "NewTaskForm.h"
 #include "TaskCommands.h"
@@ -38,6 +39,8 @@ namespace xournal::app
 
         void SetShowsDone(bool value);
         void SetGrouping(tasks::TaskGrouping value);
+        /// The todo.txt tab is in view (or no longer).
+        void SetFullViewShown(bool value);
 
         /// The user switched done tasks on or off / chose a grouping (settings).
         std::function<void(bool)> showsDoneChanged;
@@ -57,7 +60,7 @@ namespace xournal::app
         TaskCommands commands;
         std::unique_ptr<NewTaskForm> form;
         std::unique_ptr<TaskListView> list;
-        bool showDone = false;
+        bool showDone = false, fullViewShown = false;
         tasks::TaskGrouping grouping = tasks::TaskGrouping::Project;
     };
 

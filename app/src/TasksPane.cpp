@@ -86,7 +86,7 @@ namespace xournal::app
         auto px = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
         int margin = px(8), width = rc.right - 2 * margin, y = margin;
         auto const* file = commands.File();
-        if (!file || !file->Exists())
+        if (!file || !file->Exists() || fullViewShown)
         {
             MoveWindow(noFile, margin, y, width, px(40), TRUE);
             MoveWindow(createButton, margin, y + px(44), px(140), px(24), TRUE);
@@ -122,6 +122,13 @@ namespace xournal::app
         Reload();
     }
 
+    void TasksPane::SetFullViewShown(bool value)
+    {
+        if (fullViewShown == value) return;
+        fullViewShown = value;
+        Reload();
+    }
+
     void TasksPane::Reload()
     {
         auto const* file = commands.File();
@@ -135,12 +142,14 @@ namespace xournal::app
             LogException("tasks: does todo.txt exist");
         }
         tasks::TaskRows rows = commands.Read(showDone);
-        form->Show(exists);
+        bool listed = exists && !fullViewShown;
+        form->Show(listed);
         for (HWND control : { list->Window(), showDoneBox, groupLabel, groupBox, fullViewButton })
-            ShowWindow(control, exists ? SW_SHOW : SW_HIDE);
-        ShowWindow(noFile, exists ? SW_HIDE : SW_SHOW);
+            ShowWindow(control, listed ? SW_SHOW : SW_HIDE);
+        ShowWindow(noFile, listed ? SW_HIDE : SW_SHOW);
         ShowWindow(createButton, !exists && file ? SW_SHOW : SW_HIDE);
-        SetWindowTextW(noFile, file ? L"Im Projektordner gibt es keine todo.txt." : L"Kein Ordner geöffnet (Datei → Ordner öffnen).");
+        SetWindowTextW(noFile, exists ? L"Die Aufgaben sind im Tab „todo.txt“ geöffnet."
+            : file ? L"Im Projektordner gibt es keine todo.txt." : L"Kein Ordner geöffnet (Datei → Ordner öffnen).");
         form->EnableLink(commands.currentPage && commands.currentPage().first.has_value());
         form->SetProjects(rows.projects);
         list->Show(rows, grouping);

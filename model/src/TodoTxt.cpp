@@ -450,6 +450,48 @@ namespace xournal
             return std::wstring(Trim(std::wstring(description) + L" +" + *to));
         }
 
+        std::wstring PutProjectBack(std::wstring_view original, std::wstring_view edited,
+            std::optional<std::wstring> const& project)
+        {
+            std::wstring_view text = Trim(edited);
+            if (!project) return std::wstring(text);
+            std::wstring word = L"+" + *project;
+            auto words = Tokens(text);
+            for (auto const& token : words)
+            {
+                if (token.text == word) return std::wstring(text);
+            }
+            auto all = Tokens(original);
+            auto at = std::find_if(all.begin(), all.end(), [](Token const& t) { return IsProject(t.text); });
+            auto insert = [&](size_t position, bool before)
+            {
+                std::wstring result(text.substr(0, position));
+                result += before ? word + L" " : L" " + word;
+                result += text.substr(position);
+                return std::wstring(Trim(result));
+            };
+            if (at == all.end()) return insert(text.size(), false);
+            size_t ahead = static_cast<size_t>(at - all.begin()), behind = static_cast<size_t>(all.end() - at - 1);
+            auto same = [&](size_t from, size_t to, size_t count)
+            {
+                for (size_t i = 0; i < count; ++i)
+                {
+                    if (all[from + i].text != words[to + i].text) return false;
+                }
+                return true;
+            };
+            if (ahead > 0 && words.size() >= ahead && same(0, 0, ahead))
+            {
+                auto const& last = words[ahead - 1];
+                return insert(last.start + last.text.size(), false);
+            }
+            if (behind > 0 && words.size() >= behind && same(ahead + 1, words.size() - behind, behind))
+            {
+                return insert(words[words.size() - behind].start, true);
+            }
+            return ahead == 0 ? insert(0, true) : insert(text.size(), false);
+        }
+
         std::optional<std::wstring> ProjectName(std::wstring_view typed)
         {
             std::wstring_view rest = Trim(typed);

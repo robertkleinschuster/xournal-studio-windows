@@ -123,8 +123,8 @@ namespace xournal::app
         ReplaceLine("complete task", row, row.task.done ? row.task.Reopen() : row.task.Complete(tasks::Today()));
     }
 
-    // The dialog shows todo.txt's fields: the description without due: and doc: (and a done task's pri:), the priority,
-    // the first project, the due date and the link. Saved unchanged, the line stays as it is.
+    // The dialog shows todo.txt's fields: the description without due: and doc: (and a done task's pri:) and without its
+    // first project, the priority, that project, the due date and the link. Saved unchanged, the line stays as it is.
     void TaskCommands::Edit(HWND owner, tasks::TaskRow const& row)
     {
         if (!file) return;
@@ -138,14 +138,16 @@ namespace xournal::app
             text = TodoTxt::SetTag(text, L"pri", std::nullopt);
         }
         std::optional<std::wstring> project = row.projects.empty() ? std::nullopt : std::optional(row.projects.front());
+        std::wstring full = text; // with the first project, to put the field's back where it stood
+        if (project) text = TodoTxt::SetProject(text, std::nullopt);
         TaskEditDialog::Values shown{ text, priority, project.value_or(L""), row.task.Due(), row.link.has_value() };
         auto values = TaskEditDialog::Show(owner, shown, Read(true).projects, row.linkText, document.has_value());
         if (!values || *values == shown)
         {
             return;
         }
-        // The project field's change is applied where the project stands; other +projects in the text stay.
-        std::wstring description = TodoTxt::ReplaceProject(values->text, project, TodoTxt::ProjectName(values->project));
+        // The project field's project goes back where the first project stood; other +projects in the text stay.
+        std::wstring description = TodoTxt::PutProjectBack(full, values->text, TodoTxt::ProjectName(values->project));
         if (values->due)
         {
             description = TodoTxt::SetTag(description, L"due", TodoTxt::FormatDate(*values->due));

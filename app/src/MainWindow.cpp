@@ -580,8 +580,13 @@ namespace xournal::app
     void MainWindow::UpdateCommands()
     {
         if (!toolbar || !view) return;
+        // The todo.txt tab shown: the pen tools and page buttons act on the hidden document, so they are off (as its
+        // menu commands, UpdateMenu); Speichern and Exportieren stay, as in the menu.
+        bool documentShown = !(todoTab && todoTab->IsShown());
+        toolbar->SetSurfaceButtonsEnabled(documentShown);
+        toolbar->EnableButton(CmdInsertPage, documentShown);
         bool deletable = view->PageCount() > 1;
-        toolbar->EnableButton(CmdDeletePage, deletable);
+        toolbar->EnableButton(CmdDeletePage, documentShown && deletable);
         menu.Enable(CmdDeletePage, deletable);
     }
 
@@ -764,6 +769,8 @@ namespace xournal::app
         {
             UpdateTabs();
             UpdateTitle();
+            UpdateCommands();
+            pane->Tasks().SetFullViewShown(todoTab->IsShown());
             Layout();
             if (todoTab->IsShown()) SetFocus(todoTab->View().Window());
             else SetFocus(surface->Window());

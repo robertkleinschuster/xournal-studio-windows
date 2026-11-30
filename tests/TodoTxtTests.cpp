@@ -150,6 +150,24 @@ namespace xournal::tests
         EXPECT_EQ(L"+GET erst", TodoTxt::ReplaceProject(L"+GET erst", L"GET", L"GET"));      // not moved
     }
 
+    // The edit dialog's text leaves out the first project (the project field shows it); saving puts it back in place.
+    TEST(TodoTxt, ProjectFieldGoesBackWhereItStood)
+    {
+        std::wstring original = L"Laborbericht schreiben +GET @home";
+        EXPECT_EQ(L"Laborbericht schreiben @home", TodoTxt::SetProject(original, std::nullopt)); // what the dialog shows
+        EXPECT_EQ(original, TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @home", L"GET"));   // unchanged
+        EXPECT_EQ(L"Laborbericht schreiben +ET @home", TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @home", L"ET"));
+        EXPECT_EQ(L"Laborbericht fertig schreiben +GET @home",
+            TodoTxt::PutProjectBack(original, L"Laborbericht fertig schreiben @home", L"GET"));          // words after it kept
+        EXPECT_EQ(L"Laborbericht schreiben +GET @uni", TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @uni", L"GET"));
+        EXPECT_EQ(L"Neu +GET", TodoTxt::PutProjectBack(original, L"Neu", L"GET"));                           // else at the end
+        EXPECT_EQ(L"Laborbericht schreiben @home", TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @home", std::nullopt));
+        EXPECT_EQ(L"Neu +GET jetzt", TodoTxt::PutProjectBack(original, L"Neu +GET jetzt", L"GET"));          // typed: once
+        EXPECT_EQ(L"+GET erst", TodoTxt::PutProjectBack(L"+GET erst", L"erst", L"GET"));                    // at the start
+        EXPECT_EQ(L"+GET anders", TodoTxt::PutProjectBack(L"+GET erst", L"anders", L"GET"));
+        EXPECT_EQ(L"Blatt 2 +Mathe +GET", TodoTxt::PutProjectBack(L"Blatt 2", L"Blatt 2 +Mathe", L"GET"));  // none before
+    }
+
     // Priority: an open task's "(A) ", a done task's pri: tag; anything but A-Z removes it.
     TEST(TodoTxt, PriorityIsSetTheTodoTxtWay)
     {

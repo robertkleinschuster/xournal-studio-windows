@@ -35,7 +35,7 @@ namespace xournal::app
         NewTaskForm& operator=(NewTaskForm const&) = delete;
 
         /// Places the controls from `top`: all in one row when `width` holds them, else the title and Hinzufügen above
-        /// the project and the date, else one field per row; returns the y below them.
+        /// the project and the date, else one field per row (labels above their fields when even that is too narrow); returns the y below them.
         int Layout(int left, int top, int width, int dpi);
         void UpdateFonts();
         void Show(bool shown);

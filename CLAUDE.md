@@ -356,7 +356,10 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   archivieren = moved to done.txt next to it, as todo.txt tools archive). Changes are `TaskCommands`' (shared). Layout (UX round with sandbox screenshots, 2026-11-30): the tab's
   options sit below the filter tree, the form takes one row (two when narrower; no page link - no page is in view) and
   the list all remaining height; its titles leave out priority, projects and contexts (their columns; Fällig right after
-  Priorität); due today/tomorrow in Windows' caution color, apart from the blue links.
+  Priorität); due today/tomorrow in Windows' caution color, apart from the blue links. While the tab is in view the pen tools and page
+  buttons are greyed (`Toolbar::SetSurfaceButtonsEnabled`) and the Aufgaben pane says the tasks are open in the tab
+  instead of listing them twice. The edit dialog shows the first project only in its Projekt field (not in the text);
+  saving puts it back where it stood (`TodoTxt::PutProjectBack`).
 - The page in view is outlined in documents with more than one page.
 - **PDF text with the mouse** (user, 2026-11-20: "dass die maus pdf text auswählen kann ... in die zwischenablage"):
   `PdfTextSelection` on InkPages' `mouseClaims`/`mouseGesture` (a drag or double/triple click InkPages hands over where

@@ -112,6 +112,9 @@ namespace xournal::app
         int margin = px(8), gap = px(7), height = px(23);
         int labelWidth = ChildControls::TextWidth(groupLabel) + gap;
         int sideWidth = std::min(std::max(px(220), labelWidth + px(110) + margin), static_cast<int>(rc.right) / 3);
+        // Never narrower than the options' texts (stacked), while the list keeps at least half the width.
+        int texts = std::max({ labelWidth, ChildControls::TextWidth(showDoneBox) + px(24), ChildControls::TextWidth(archiveButton) + px(24) });
+        sideWidth = std::max(sideWidth, std::min(texts + 2 * margin, static_cast<int>(rc.right) / 2));
         // The options from the bottom: Gruppieren nach and its box in one row when they fit, else one above the other.
         int inner = std::max(0, sideWidth - 2 * margin), boxWidth = inner - labelWidth;
         bool stacked = boxWidth < px(100);

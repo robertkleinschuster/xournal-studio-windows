@@ -91,6 +91,17 @@ namespace xournal::app
             projectAndDue(left, y);
             bottom = y + height;
         }
+        else if (width - std::max(px(84), std::max(projectLabelWidth, dueWidth)) < px(110))
+        {
+            // Too narrow for a label beside its field: each above its field, Hinzufügen last.
+            for (HWND control : { text, projectLabel, project, hasDue, due })
+            {
+                MoveWindow(control, left, y, width, control == project ? px(200) : height, TRUE);
+                y += height + (control == projectLabel || control == hasDue ? px(2) : gap);
+            }
+            MoveWindow(addButton, left + std::max(0, width - addWidth), y, std::min(width, addWidth), height, TRUE);
+            bottom = y + height;
+        }
         else
         {
             MoveWindow(text, left, y, width, height, TRUE);

@@ -80,6 +80,12 @@ namespace xournal
         /// kept and +from removed. Nothing changes when `from` == `to` (other projects in the text are never touched).
         std::wstring ReplaceProject(std::wstring_view description, std::optional<std::wstring> const& from,
             std::optional<std::wstring> const& to);
+        /// The edit dialog's text (shown without its first +project, which the project field shows) with the field's
+        /// project put back: where it stood in `original` (the text with it) when the words before it are unchanged,
+        /// else before the unchanged words that followed it, else at the start (it stood there) or the end. Nothing
+        /// (empty field) or a +project the text names already: the text as typed.
+        std::wstring PutProjectBack(std::wstring_view original, std::wstring_view edited,
+            std::optional<std::wstring> const& project);
         /// A typed project name as a +project can hold it: trimmed, without leading '+', whitespace runs as '-' (a
         /// project ends at whitespace). Nothing when empty.
         std::optional<std::wstring> ProjectName(std::wstring_view typed);
