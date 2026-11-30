@@ -42,7 +42,7 @@ namespace xournal::app
             nullptr, instance, this);
         if (!window) ThrowLastError("CreateWindowEx(todo view)");
         ChildControls::PendingPaneWindow pending(window);
-        form = std::make_unique<NewTaskForm>(window, FormId);
+        form = std::make_unique<NewTaskForm>(window, FormId, false);
         form->submitted = [this] { Add(); };
         filter = std::make_unique<TaskFilterTree>(window, TreeId);
         filter->changed = [this] { Reload(); };
@@ -101,8 +101,8 @@ namespace xournal::app
         if (active) Reload();
     }
 
-    // The filter tree on the left (from the top), the form and the options row above the list on the right; Windows'
-    // sizes (23 DIP controls, 7 DIP apart).
+    // On the left the filter tree, below it the view's options (as the Aufgaben pane has them below its list); on the
+    // right the form above the list, which gets all the height left. Windows' sizes (23 DIP controls, 7 DIP apart).
     void TodoView::Layout()
     {
         RECT rc{};
@@ -110,31 +110,35 @@ namespace xournal::app
         int dpi = static_cast<int>(GetDpiForWindow(window));
         auto px = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
         int margin = px(8), gap = px(7), height = px(23);
-        int treeWidth = std::min(px(240), static_cast<int>(rc.right) / 3);
-        MoveWindow(filter->Window(), 0, 0, treeWidth, rc.bottom, TRUE);
-        int left = treeWidth + margin, width = std::max(0, static_cast<int>(rc.right) - left - margin);
-        MoveWindow(noFile, left, margin, width, px(40), TRUE);
-        int y = form->Layout(left, margin, std::min(width, px(520)), dpi);
-        // The options row; what does not fit goes to the next row (left-aligned, as the toolbar wraps).
-        int x = left, labelWidth = px(110), boxWidth = px(130), doneWidth = px(150), archiveWidth = px(160);
-        auto place = [&](HWND control, int controlWidth, int controlHeight, int before)
+        int labelWidth = ChildControls::TextWidth(groupLabel) + gap;
+        int sideWidth = std::min(std::max(px(220), labelWidth + px(110) + margin), static_cast<int>(rc.right) / 3);
+        // The options from the bottom: Gruppieren nach and its box in one row when they fit, else one above the other.
+        int inner = std::max(0, sideWidth - 2 * margin), boxWidth = inner - labelWidth;
+        bool stacked = boxWidth < px(100);
+        int rows = stacked ? 4 : 3;
+        int optionsTop = std::max(0, static_cast<int>(rc.bottom) - margin - rows * height - (rows - 1) * gap);
+        MoveWindow(filter->Window(), 0, 0, sideWidth, std::max(0, optionsTop - margin), TRUE);
+        int x = margin, y = optionsTop;
+        if (stacked)
         {
-            if (x > left && x + before + controlWidth > left + width)
-            {
-                x = left;
-                y += height + gap;
-                before = 0;
-            }
-            x += before;
-            MoveWindow(control, x, y, controlWidth, controlHeight, TRUE);
-            x += controlWidth;
-        };
-        place(groupLabel, labelWidth, height, 0);
-        place(groupBox, boxWidth, px(200), 0);
-        place(showDoneBox, doneWidth, height, 2 * gap);
-        place(archiveButton, archiveWidth, height, gap);
+            MoveWindow(groupLabel, x, y, inner, height, TRUE);
+            y += height + gap;
+            MoveWindow(groupBox, x, y, inner, px(200), TRUE);
+        }
+        else
+        {
+            MoveWindow(groupLabel, x, y, labelWidth, height, TRUE);
+            MoveWindow(groupBox, x + labelWidth, y, boxWidth, px(200), TRUE);
+        }
         y += height + gap;
-        list->Layout(treeWidth, y, std::max(0, static_cast<int>(rc.right) - treeWidth), static_cast<int>(rc.bottom) - y, dpi);
+        MoveWindow(showDoneBox, x, y, inner, height, TRUE);
+        y += height + gap;
+        MoveWindow(archiveButton, x, y, std::min(inner, ChildControls::TextWidth(archiveButton) + px(24)), height, TRUE);
+
+        int left = sideWidth + margin, width = std::max(0, static_cast<int>(rc.right) - left - margin);
+        MoveWindow(noFile, left, margin, width, px(40), TRUE);
+        int top = form->Layout(left, margin, width, dpi);
+        list->Layout(sideWidth, top, std::max(0, static_cast<int>(rc.right) - sideWidth), static_cast<int>(rc.bottom) - top, dpi);
     }
 
     void TodoView::Reload()

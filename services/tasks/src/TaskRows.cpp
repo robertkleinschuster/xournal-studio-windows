@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <string_view>
 #include <tuple>
 
 namespace xournal::tasks
@@ -33,6 +34,27 @@ namespace xournal::tasks
                 ThrowLastError("SystemTimeToFileTime");
             }
             return ULARGE_INTEGER{ ft.dwLowDateTime, ft.dwHighDateTime }.QuadPart;
+        }
+
+        // Words split at whitespace; a project or context is a word of '+' or '@' and at least one more character.
+        std::wstring WithoutProjectsAndContexts(std::wstring_view text)
+        {
+            std::wstring kept;
+            size_t at = 0;
+            while (at < text.size())
+            {
+                size_t start = text.find_first_not_of(L" \t", at);
+                if (start == std::wstring_view::npos) break;
+                size_t end = std::min(text.find_first_of(L" \t", start), text.size());
+                std::wstring_view word = text.substr(start, end - start);
+                if (!(word.size() > 1 && (word[0] == L'+' || word[0] == L'@')))
+                {
+                    if (!kept.empty()) kept += L' ';
+                    kept += word;
+                }
+                at = end;
+            }
+            return kept;
         }
 
         constexpr ULONGLONG TicksPerDay = 24ULL * 60 * 60 * 10'000'000;
@@ -165,6 +187,8 @@ namespace xournal::tasks
             row.contexts = task->Contexts();
             row.title = TodoTxt::SetProject(task->Title(), std::nullopt);
             if (row.title.empty()) row.title = task->Title().empty() ? task->description : task->Title();
+            row.words = WithoutProjectsAndContexts(row.title);
+            if (row.words.empty()) row.words = row.title;
             AddNames(result.projects, row.projects);
             AddNames(result.contexts, row.contexts);
             if (auto doc = task->Tag(L"doc"))

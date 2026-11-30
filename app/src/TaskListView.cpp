@@ -98,7 +98,7 @@ namespace xournal::app
     TaskListView::TaskListView(HWND parent, int id, Columns set)
     {
         columns = set == Columns::Full
-            ? std::vector{ Column::Title, Column::Priority, Column::Projects, Column::Contexts, Column::Page, Column::Due,
+            ? std::vector{ Column::Title, Column::Priority, Column::Due, Column::Projects, Column::Contexts, Column::Page,
                 Column::Created, Column::Completed }
             : std::vector{ Column::Title, Column::Page, Column::Due };
         sortable = set == Columns::Full;
@@ -169,7 +169,8 @@ namespace xournal::app
     {
         switch (column)
         {
-        case Column::Title: return Shown(row);
+        // The full list shows priority, projects and contexts in their columns.
+        case Column::Title: return sortable ? row.words : Shown(row);
         case Column::Priority:
         {
             auto pri = row.task.done ? row.task.Tag(L"pri") : std::optional<std::wstring>();
@@ -315,13 +316,16 @@ namespace xournal::app
                 {
                     draw.clrText = row.task.done ? RGB(170, 172, 178)
                         : due && row.overdue ? RGB(255, 153, 146)
-                        : (due && row.dueSoon) || link ? RGB(153, 198, 255)
+                        : due && row.dueSoon ? RGB(0xFC, 0xE1, 0x00)
+                        : link ? RGB(153, 198, 255)
                         : DarkColors::Text;
                     return CDRF_DODEFAULT;
                 }
+                // Windows 11's critical and caution text colors (Fluent: SystemFillColorCritical/-Caution); links blue.
                 draw.clrText = row.task.done && !link ? GetSysColor(COLOR_GRAYTEXT)
                     : due && row.overdue ? RGB(0xC4, 0x2B, 0x1C)
-                    : (due && row.dueSoon) || link ? GetSysColor(COLOR_HOTLIGHT)
+                    : due && row.dueSoon ? RGB(0x9D, 0x5D, 0x00)
+                    : link ? GetSysColor(COLOR_HOTLIGHT)
                     : GetSysColor(COLOR_WINDOWTEXT);
             }
         }

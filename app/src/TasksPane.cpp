@@ -46,7 +46,7 @@ namespace xournal::app
             ThrowLastError("CreateWindowEx(tasks pane)");
         }
         ChildControls::PendingPaneWindow pending(window);
-        form = std::make_unique<NewTaskForm>(window, FormId);
+        form = std::make_unique<NewTaskForm>(window, FormId, true);
         form->submitted = [this] { Add(); };
         list = std::make_unique<TaskListView>(window, ListId, TaskListView::Columns::Compact);
         list->toggled = [this](tasks::TaskRow const& row) { commands.Toggle(row); };

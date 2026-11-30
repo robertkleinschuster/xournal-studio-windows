@@ -8,6 +8,8 @@
 #include <commctrl.h>
 #include <windowsx.h>
 
+#include <algorithm>
+
 namespace xournal::app
 {
     namespace
@@ -27,7 +29,7 @@ namespace xournal::app
         for (HWND control : { text, projectLabel, project, hasDue, due, linkPage, addButton }) ChildControls::UseMessageFont(control);
     }
 
-    NewTaskForm::NewTaskForm(HWND parent, int firstId) : addId(firstId + 3), hasDueId(firstId + 4)
+    NewTaskForm::NewTaskForm(HWND parent, int firstId, bool link) : addId(firstId + 3), hasDueId(firstId + 4), offersLink(link)
     {
         text = ChildControls::Create(parent, WC_EDITW, L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, firstId);
         Edit_SetCueBannerTextFocused(text, L"Neue Aufgabe (Eingabe fügt hinzu)", TRUE);
@@ -38,6 +40,7 @@ namespace xournal::app
         hasDue = ChildControls::Create(parent, WC_BUTTONW, L"Fällig am:", WS_TABSTOP | BS_AUTOCHECKBOX, hasDueId);
         due = ChildControls::Create(parent, DATETIMEPICK_CLASSW, L"", WS_TABSTOP | DTS_SHORTDATEFORMAT, firstId + 1);
         linkPage = ChildControls::Create(parent, WC_BUTTONW, L"Mit dieser Seite verknüpfen", WS_TABSTOP | BS_AUTOCHECKBOX, firstId + 2);
+        if (!offersLink) ShowWindow(linkPage, SW_HIDE);
         addButton = ChildControls::Create(parent, WC_BUTTONW, L"Hinzufügen", WS_TABSTOP | BS_PUSHBUTTON, addId);
         UpdateDueEnabled();
         if (!SetWindowSubclass(text, EditProc, 0, reinterpret_cast<DWORD_PTR>(this)))
@@ -53,29 +56,73 @@ namespace xournal::app
     int NewTaskForm::Layout(int left, int top, int width, int dpi)
     {
         auto px = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
-        // Windows' sizes: text boxes and buttons 23 DIP high, 7 DIP between related controls.
-        int y = top, height = px(23), gap = px(7);
-        MoveWindow(text, left, y, width, height, TRUE);
-        y += height + gap;
-        int labelWidth = px(84), addWidth = px(84);
-        MoveWindow(projectLabel, left, y, labelWidth, height, TRUE);
+        // Windows' sizes: text boxes and buttons 23 DIP high, 7 DIP between related controls; a check box's text starts
+        // about 20 DIP after its left edge.
+        int y = top, height = px(23), gap = px(7), addWidth = px(84);
+        int projectLabelWidth = ChildControls::TextWidth(projectLabel) + gap;
+        int dueWidth = ChildControls::TextWidth(hasDue) + px(24), pickerWidth = px(110), projectWidth = px(150);
         // A drop-down combo box's height includes its list (comctl32 sizes the closed box by its font).
-        MoveWindow(project, left + labelWidth, y, width - labelWidth, px(200), TRUE);
-        y += height + gap;
-        MoveWindow(hasDue, left, y, labelWidth, height, TRUE);
-        MoveWindow(due, left + labelWidth, y, width - labelWidth - addWidth - gap, height, TRUE);
-        MoveWindow(addButton, left + width - addWidth, y, addWidth, height, TRUE);
-        y += height + gap;
-        MoveWindow(linkPage, left, y, width, px(20), TRUE);
-        return y + px(20) + px(10);
+        auto projectAndDue = [&](int x, int row)
+        {
+            MoveWindow(projectLabel, x, row, projectLabelWidth, height, TRUE);
+            x += projectLabelWidth;
+            MoveWindow(project, x, row, projectWidth, px(200), TRUE);
+            x += projectWidth + 2 * gap;
+            MoveWindow(hasDue, x, row, dueWidth, height, TRUE);
+            MoveWindow(due, x + dueWidth, row, pickerWidth, height, TRUE);
+        };
+        int fieldsWidth = projectLabelWidth + projectWidth + 2 * gap + dueWidth + pickerWidth;
+        int bottom = 0;
+        if (width >= fieldsWidth + px(240) + 3 * gap + addWidth)
+        {
+            // One row: the title takes what the others leave.
+            int textWidth = width - fieldsWidth - 3 * gap - addWidth;
+            MoveWindow(text, left, y, textWidth, height, TRUE);
+            projectAndDue(left + textWidth + 2 * gap, y);
+            MoveWindow(addButton, left + width - addWidth, y, addWidth, height, TRUE);
+            bottom = y + height;
+        }
+        else if (width >= fieldsWidth)
+        {
+            // The title and Hinzufügen, below them the project and the date.
+            MoveWindow(text, left, y, width - addWidth - gap, height, TRUE);
+            MoveWindow(addButton, left + width - addWidth, y, addWidth, height, TRUE);
+            y += height + gap;
+            projectAndDue(left, y);
+            bottom = y + height;
+        }
+        else
+        {
+            MoveWindow(text, left, y, width, height, TRUE);
+            y += height + gap;
+            int labelWidth = std::max(px(84), std::max(projectLabelWidth, dueWidth));
+            MoveWindow(projectLabel, left, y, labelWidth, height, TRUE);
+            MoveWindow(project, left + labelWidth, y, width - labelWidth, px(200), TRUE);
+            y += height + gap;
+            MoveWindow(hasDue, left, y, labelWidth, height, TRUE);
+            // Hinzufügen beside the date, or below it when the date would get too narrow.
+            bool besideDate = width - labelWidth - addWidth - gap >= px(80);
+            MoveWindow(due, left + labelWidth, y, besideDate ? width - labelWidth - addWidth - gap : width - labelWidth, height, TRUE);
+            if (!besideDate) y += height + gap;
+            MoveWindow(addButton, left + width - addWidth, y, addWidth, height, TRUE);
+            bottom = y + height;
+        }
+        if (offersLink)
+        {
+            y = bottom + gap;
+            MoveWindow(linkPage, left, y, width, px(20), TRUE);
+            bottom = y + px(20);
+        }
+        return bottom + px(10);
     }
 
-    void NewTaskForm::Show(bool shown)
+    void NewTaskForm::Show(bool visible)
     {
-        for (HWND control : { text, projectLabel, project, hasDue, due, linkPage, addButton })
+        for (HWND control : { text, projectLabel, project, hasDue, due, addButton })
         {
-            ShowWindow(control, shown ? SW_SHOW : SW_HIDE);
+            ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
         }
+        ShowWindow(linkPage, visible && offersLink ? SW_SHOW : SW_HIDE);
     }
 
     void NewTaskForm::EnableLink(bool enabled)
@@ -114,7 +161,7 @@ namespace xournal::app
             if (DateTime_GetSystemtime(due, &chosen) != GDT_VALID) ThrowHr("DTM_GETSYSTEMTIME (new task)", E_FAIL);
             entry.due = Date{ chosen.wYear, chosen.wMonth, chosen.wDay };
         }
-        entry.linkPage = Button_GetCheck(linkPage) == BST_CHECKED;
+        entry.linkPage = offersLink && Button_GetCheck(linkPage) == BST_CHECKED;
         return entry;
     }
 

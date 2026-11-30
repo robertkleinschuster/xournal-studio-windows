@@ -69,6 +69,20 @@ namespace xournal::tests
             Summary(rows, TaskGrouping::None));
         auto groups = rows.Groups(TaskGrouping::Project);
         EXPECT_EQ(1u, groups[0].overdue);
+        // The words of a title, for the full list (projects and contexts are its columns).
+        for (auto const& row : rows.rows)
+        {
+            if (row.title == L"HÜ +Mathe @home") EXPECT_EQ(L"HÜ", row.words);
+            if (row.title == L"Anrufen @phone") EXPECT_EQ(L"Anrufen", row.words);
+        }
+        TaskRows only = TaskRows::From({ L"+GET @uni", L"Rechne 2+2 und schreib an a@b.at" }, L"C:\\work\\todo.txt", false);
+        ASSERT_EQ(2u, only.rows.size());
+        for (auto const& row : only.rows)
+        {
+            // Nothing but projects and contexts: the title stays (an empty row would say nothing).
+            if (row.line == L"+GET @uni") EXPECT_EQ(row.title, row.words);
+            else EXPECT_EQ(L"Rechne 2+2 und schreib an a@b.at", row.words);
+        }
     }
 
     // The todo.txt tab's filter, sorting and the counts its tree shows.

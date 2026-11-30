@@ -24,6 +24,7 @@ namespace xournal::tasks
         std::wstring line;      // as in the file (changes look it up by this)
         TodoTask task;
         std::wstring title;     // without key:value tags and the first project
+        std::wstring words;     // the title without any +project and @context (for lists that show them in columns)
         std::wstring dueText;   // empty: no due date
         bool overdue = false;
         bool dueSoon = false;   // today or tomorrow

@@ -4,7 +4,8 @@
 // the projects already used; typing a new one is allowed; it stays for the next task), an optional due date (a "Fällig am:" check box
 // that enables the date picker, as Windows' own dialogs offer optional dates), "Mit dieser Seite verknüpfen" and the
 // Hinzufügen button. The priority is set with Bearbeiten or the context menu. It only collects; TaskCommands writes the
-// task.
+// task. The fields take as few rows as the width allows (one field per row in the side pane). The todo.txt tab offers no
+// page link: no page is in view there.
 
 #include "xournal/model/TodoTxt.h"
 
@@ -28,12 +29,13 @@ namespace xournal::app
             bool linkPage = false;
         };
 
-        NewTaskForm(HWND parent, int firstId); // uses ids firstId .. firstId + 6
+        NewTaskForm(HWND parent, int firstId, bool offersLink); // uses ids firstId .. firstId + 6
         ~NewTaskForm();
         NewTaskForm(NewTaskForm const&) = delete;
         NewTaskForm& operator=(NewTaskForm const&) = delete;
 
-        /// Places the controls from `top`; returns the y below them.
+        /// Places the controls from `top`: all in one row when `width` holds them, else the title and Hinzufügen above
+        /// the project and the date, else one field per row; returns the y below them.
         int Layout(int left, int top, int width, int dpi);
         void UpdateFonts();
         void Show(bool shown);
@@ -59,5 +61,6 @@ namespace xournal::app
         HWND text = nullptr, hasDue = nullptr, due = nullptr, linkPage = nullptr, addButton = nullptr;
         HWND projectLabel = nullptr, project = nullptr;
         std::vector<std::wstring> offered;
+        bool offersLink;
     };
 }

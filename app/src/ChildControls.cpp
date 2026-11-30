@@ -5,6 +5,7 @@
 
 #include <format>
 #include <map>
+#include <string>
 
 namespace xournal::app::ChildControls
 {
@@ -71,6 +72,22 @@ namespace xournal::app::ChildControls
         }
         UseMessageFont(control);
         return control;
+    }
+
+    int TextWidth(HWND control)
+    {
+        int length = GetWindowTextLengthW(control);
+        std::wstring text(static_cast<size_t>(length) + 1, L'\0');
+        GetWindowTextW(control, text.data(), length + 1);
+        HDC dc = GetDC(control);
+        if (!dc) ThrowHr("GetDC (text width)", E_FAIL);
+        HGDIOBJ old = SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0)));
+        SIZE size{};
+        BOOL measured = GetTextExtentPoint32W(dc, text.c_str(), length, &size);
+        if (old) SelectObject(dc, old);
+        ReleaseDC(control, dc);
+        if (!measured) ThrowHr("GetTextExtentPoint32 (text width)", E_FAIL);
+        return size.cx;
     }
 
     void UseMessageFont(HWND control)

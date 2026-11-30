@@ -16,6 +16,9 @@ namespace xournal::app::ChildControls
     /// The message font for the control's DPI, kept until exit; a failure is logged.
     void UseMessageFont(HWND control);
 
+    /// The width of the control's window text in its font (pixels); throws when it cannot be measured.
+    int TextWidth(HWND control);
+
     // Own a pane and its child HWNDs until the C++ pane constructor has finished.
     class PendingPaneWindow
     {
