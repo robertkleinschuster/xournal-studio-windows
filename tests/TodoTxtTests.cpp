@@ -115,6 +115,19 @@ namespace xournal::tests
         EXPECT_EQ(L"x 2026-11-10 2026-11-06 Blatt 4 pri:A", TodoTxt::WithWords(done, L"Blatt 4").ToString());
     }
 
+    // The Projekte / Kontexte fields: all of a task's names, typed or picked as a list.
+    TEST(TodoTxt, NameListsChangeOnlyWhatChanged)
+    {
+        EXPECT_EQ((std::vector<std::wstring>{ L"GET", L"Lineare-Algebra" }), TodoTxt::ProjectNames(L" +GET, Lineare Algebra;GET ,, "));
+        EXPECT_EQ((std::vector<std::wstring>{ L"home", L"uni" }), TodoTxt::ContextNames(L"@home; uni"));
+        EXPECT_TRUE(TodoTxt::ProjectNames(L" , ").empty());
+        std::wstring text = L"HÜ +GET +Mathe @home due:2026-01-01";
+        EXPECT_EQ(text, TodoTxt::ReplaceProjects(text, { L"GET", L"Mathe" }, { L"GET", L"Mathe" }));
+        EXPECT_EQ(L"HÜ +Mathe @home +ET due:2026-01-01", TodoTxt::ReplaceProjects(text, { L"GET", L"Mathe" }, { L"Mathe", L"ET" }));
+        EXPECT_EQ(L"HÜ @home due:2026-01-01", TodoTxt::ReplaceProjects(text, { L"GET", L"Mathe" }, {}));
+        EXPECT_EQ(L"HÜ +GET +Mathe @home @uni due:2026-01-01", TodoTxt::ReplaceContexts(text, { L"home" }, { L"home", L"uni" }));
+    }
+
     // The context field: as the project field, for the first @context.
     TEST(TodoTxt, ContextFieldChangesOnlyItsContext)
     {

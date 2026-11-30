@@ -1,8 +1,8 @@
 #pragma once
 
-// The form for a new task (the Aufgaben pane and the todo.txt tab): its words (Enter adds), its project and context
-// (combo boxes offering the ones already used - todo.txt's +project and @context, never typed as such; a new one may be
-// typed; they stay for the next task), an optional due date (a "Fällig am:" check box that enables the date picker, as
+// The form for a new task (the Aufgaben pane and the todo.txt tab): its words (Enter adds), its projects and contexts
+// (NamePicker: a list typed or picked from the used ones - todo.txt's +project and @context, never typed as such; they
+// stay for the next task), an optional due date (a "Fällig am:" check box that enables the date picker, as
 // Windows' own dialogs offer optional dates), "Mit dieser Seite verknüpfen" and the Hinzufügen button. The priority is
 // set with Bearbeiten or the context menu. It only collects; TaskCommands writes the task. The fields take as few rows
 // as the width allows (one field per row in the side pane). The todo.txt tab offers no page link: no page is in view
@@ -25,8 +25,8 @@ namespace xournal::app
         struct Entry
         {
             std::wstring text;
-            std::optional<std::wstring> project; // a valid project name (TodoTxt::ProjectName)
-            std::optional<std::wstring> context; // a valid context name (TodoTxt::ContextName)
+            std::vector<std::wstring> projects; // valid names (TodoTxt::ProjectNames)
+            std::vector<std::wstring> contexts; // valid names (TodoTxt::ContextNames)
             std::optional<Date> due;
             bool linkPage = false;
         };
@@ -42,11 +42,11 @@ namespace xournal::app
         void UpdateFonts();
         void Show(bool shown);
         void EnableLink(bool enabled);
-        /// The projects and contexts the combo boxes offer (what is typed stays).
+        /// The projects and contexts the picker buttons offer.
         void SetOffered(std::vector<std::wstring> const& projects, std::vector<std::wstring> const& contexts);
 
         Entry Read() const;
-        /// After adding: the title, the date and the link cleared; the project and the context stay.
+        /// After adding: the title, the date and the link cleared; the projects and contexts stay.
         void Clear();
 
         /// The parent forwards WM_COMMAND; true when it was the form's.
@@ -59,9 +59,10 @@ namespace xournal::app
         static LRESULT CALLBACK EditProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
         void UpdateDueEnabled();
 
-        int addId, hasDueId;
+        int addId, hasDueId, projectButtonId, contextButtonId;
         HWND text = nullptr, hasDue = nullptr, due = nullptr, linkPage = nullptr, addButton = nullptr;
-        HWND projectLabel = nullptr, project = nullptr, contextLabel = nullptr, context = nullptr;
+        HWND projectLabel = nullptr, project = nullptr, projectButton = nullptr;
+        HWND contextLabel = nullptr, context = nullptr, contextButton = nullptr;
         std::vector<std::wstring> offeredProjects, offeredContexts;
         bool offersLink;
     };

@@ -103,9 +103,9 @@ namespace xournal::app
         {
             return false;
         }
-        // The chosen project and context are added unless the text names them already; typed ones stay.
-        std::wstring text = TodoTxt::ReplaceContext(TodoTxt::ReplaceProject(Trim(entry.text), std::nullopt, entry.project),
-            std::nullopt, entry.context);
+        // The chosen projects and contexts are added unless the text names them already; typed ones stay.
+        std::wstring text = TodoTxt::ReplaceContexts(TodoTxt::ReplaceProjects(Trim(entry.text), {}, entry.projects), {},
+            entry.contexts);
         TodoTask task = TodoTxt::Create(text, tasks::Today(), entry.due);
         if (entry.linkPage && currentPage)
         {
@@ -124,9 +124,8 @@ namespace xournal::app
         ReplaceLine("complete task", row, row.task.done ? row.task.Reopen() : row.task.Complete(tasks::Today()));
     }
 
-    // The dialog shows the task's fields: its words, priority, first project and first context, due date and link
-    // (todo.txt stays the file's notation; further projects and contexts stay in the line). Saved unchanged, the line
-    // stays as it is.
+    // The dialog shows the task's fields: its words, priority, projects, contexts, due date and link (todo.txt stays the
+    // file's notation). Saved unchanged, the line stays as it is.
     void TaskCommands::Edit(HWND owner, tasks::TaskRow const& row)
     {
         if (!file) return;
@@ -137,10 +136,8 @@ namespace xournal::app
             auto pri = row.task.Tag(L"pri");
             if (pri && pri->size() == 1 && (*pri)[0] >= L'A' && (*pri)[0] <= L'Z') priority = (*pri)[0];
         }
-        std::optional<std::wstring> project = row.projects.empty() ? std::nullopt : std::optional(row.projects.front());
-        std::optional<std::wstring> context = row.contexts.empty() ? std::nullopt : std::optional(row.contexts.front());
-        TaskEditDialog::Values shown{ TodoTxt::Words(row.task), priority, project.value_or(L""), context.value_or(L""),
-            row.task.Due(), row.link.has_value() };
+        TaskEditDialog::Values shown{ TodoTxt::Words(row.task), priority, row.projects, row.contexts, row.task.Due(),
+            row.link.has_value() };
         auto rows = Read(true);
         auto values = TaskEditDialog::Show(owner, shown, rows.projects, rows.contexts, row.linkText, document.has_value());
         if (!values || *values == shown)
@@ -148,8 +145,8 @@ namespace xournal::app
             return;
         }
         TodoTask changed = TodoTxt::WithWords(row.task, values->text);
-        std::wstring description = TodoTxt::ReplaceProject(changed.description, project, TodoTxt::ProjectName(values->project));
-        description = TodoTxt::ReplaceContext(description, context, TodoTxt::ContextName(values->context));
+        std::wstring description = TodoTxt::ReplaceProjects(changed.description, row.projects, values->projects);
+        description = TodoTxt::ReplaceContexts(description, row.contexts, values->contexts);
         description = TodoTxt::SetTag(description, L"due", values->due ? std::optional(TodoTxt::FormatDate(*values->due)) : std::nullopt);
         // The link kept, added (the page in view) or removed; a doc: tag the app cannot resolve is kept as it is.
         auto doc = row.task.Tag(L"doc");

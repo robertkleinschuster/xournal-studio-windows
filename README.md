@@ -183,21 +183,25 @@ the window's parts to feature classes:
   dialog. A small comctl32 toolbar above the list moves the selected page with "Nach oben" / "Nach unten", using
   InkPages' Segoe Fluent Icons renderer. The list's context menu
   inserts, moves and deletes pages.
-- Tasks (`<project>/todo.txt`, read and written by the todo.txt format rules - `TodoTxt`; todo.txt's terms: Projekt,
-  Kontext, Priorität). `TaskCommands` makes every change (only the changed line is rewritten - `TaskFile`) and tells the
-  views to show the file again; `TaskRows` (services/tasks) turns the lines into rows, groups (by first project, context, priority, due
-  date or none), filters, sorts and counts them (unit-tested). Two views:
-  - `TasksPane` (the Aufgaben tab, compact): `NewTaskForm` (text box with cue banner, a Projekt combo box offering the
-    projects already used, an optional due date = "Fällig am:" check box enabling the date picker, Hinzufügen, link to
-    the page in view) above a compact `TaskListView` (comctl32 report view, Explorer theme, check boxes = done, groups
-    with counts and overdue counts, columns Aufgabe / Seite / Fällig - a click on Seite opens the linked page, info
-    tips, F2 in-place editing), below Gruppieren nach, Erledigte anzeigen, Vollansicht öffnen.
+- Tasks (`<project>/todo.txt`, read and written by the todo.txt format rules plus the app's tags due:, time:, doc:,
+  pri: - `TodoTxt`; todo.txt is only the file's format: the screen never shows +, @ or (A), everything is set with
+  fields and menus, by mouse, pen and finger). `TaskCommands` makes every change (only the changed line is rewritten -
+  `TaskFile`) and tells the views to show the file again; `TaskRows` (services/tasks) turns the lines into rows, groups
+  (by first project, context, priority, due date, linked document or none), filters, sorts and counts them
+  (unit-tested). Two views:
+  - `TasksPane` (the Aufgaben tab, compact): `NewTaskForm` (the words with a cue banner, Projekte and Kontexte as
+    `NamePicker` fields - a list typed or toggled in the ▾ button's check-mark menu of the used names -, an optional due
+    date = "Fällig am:" check box enabling the date picker, Hinzufügen, link to the page in view) above a compact
+    `TaskListView` (comctl32 report view, Explorer theme, check boxes = done, groups with counts and overdue counts,
+    columns Aufgabe / Dokument / Fällig - a click on Dokument opens the linked page, info tips, F2 edits the words in
+    place), below Gruppieren nach, Erledigte anzeigen, Vollansicht öffnen; while the todo.txt tab is in view it says so
+    instead.
   - `TodoTab` + `TodoView` (the todo.txt tab after the document tabs; a double-click on todo.txt in the explorer or
-    Vollansicht öffnen): `TaskFilterTree` (Alle Aufgaben, Projekte, Kontexte, Priorität, Fälligkeit with counts), the
-    form, Gruppieren nach, Erledigte anzeigen, Erledigte archivieren (to done.txt) and a full `TaskListView` (all columns,
-    sorted by a header click).
-  `TaskEditDialog` (a double-click on a row or Bearbeiten in its context menu) edits a task's text, priority, project,
-  due date and link; the context menu also sets the priority and opens the linked page.
+    Vollansicht öffnen): `TaskFilterTree` (Alle Aufgaben, Projekte, Kontexte, Priorität, Fälligkeit, Dokumente with
+    counts), the form, Gruppieren nach, Erledigte anzeigen, Erledigte archivieren (to done.txt) and a full
+    `TaskListView` (all columns, sorted by a header click). The pen tools are greyed while it is shown.
+  `TaskEditDialog` (a double-click on a row or Bearbeiten in its context menu) edits a task's words, priority, projects,
+  contexts, due date and link; the context menu also sets the priority and opens the linked page.
 - The viewer (PDF-viewer behaviour with mouse and keyboard; InkPages scrolls with the keys, pans with the middle
   button and gives the cursor over links): `StatusBar` (comctl32, no grip; right-aligned "Seite n von m" and the zoom, 100 % = the
   page's real size; a double-click on the page asks for Gehe zu Seite), `ViewNavigation` (zoom commands - Strg+Plus/

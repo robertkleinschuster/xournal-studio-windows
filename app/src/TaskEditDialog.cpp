@@ -1,6 +1,7 @@
 #include "TaskEditDialog.h"
 
 #include "Dialogs.h"
+#include "NamePicker.h"
 #include "Resources.h"
 
 #include "xournal/base/Error.h"
@@ -49,19 +50,12 @@ namespace xournal::app::TaskEditDialog
             if (ComboBox_SetCurSel(priority, state.values.priority ? *state.values.priority - L'A' + 1 : 0) == CB_ERR)
                 ThrowHr("CB_SETCURSEL (task priority)", E_FAIL);
 
-            auto fill = [&](int id, std::vector<std::wstring> const& names, std::wstring const& value, wchar_t const* none)
+            for (auto [id, names] : { std::pair(IDC_TASK_PROJECT, &state.values.projects), std::pair(IDC_TASK_CONTEXT, &state.values.contexts) })
             {
                 HWND box = GetDlgItem(dialog, id);
-                for (auto const& name : names)
-                {
-                    int index = ComboBox_AddString(box, name.c_str());
-                    if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task edit names)", E_FAIL);
-                }
-                if (!ComboBox_SetCueBannerText(box, none)) LogError("CB_SETCUEBANNER (task edit) failed");
-                if (!SetWindowTextW(box, value.c_str())) ThrowLastError("SetWindowText (task edit combo box)");
-            };
-            fill(IDC_TASK_PROJECT, state.projects, state.values.project, L"Keines");
-            fill(IDC_TASK_CONTEXT, state.contexts, state.values.context, L"Keiner");
+                Edit_SetCueBannerTextFocused(box, L"Keine", FALSE);
+                if (!SetWindowTextW(box, NamePicker::Joined(*names).c_str())) ThrowLastError("SetWindowText (task edit names)");
+            }
 
             // Without a date the picker shows today, disabled; the check box enables it.
             HWND due = GetDlgItem(dialog, IDC_TASK_DUE);
@@ -110,8 +104,8 @@ namespace xournal::app::TaskEditDialog
             int priority = ComboBox_GetCurSel(GetDlgItem(dialog, IDC_TASK_PRIORITY));
             values.text = std::wstring(Trim(typed));
             values.priority = priority > 0 ? std::optional(static_cast<wchar_t>(L'A' + priority - 1)) : std::nullopt;
-            values.project = TextOf(GetDlgItem(dialog, IDC_TASK_PROJECT));
-            values.context = TextOf(GetDlgItem(dialog, IDC_TASK_CONTEXT));
+            values.projects = NamePicker::Read(GetDlgItem(dialog, IDC_TASK_PROJECT), NamePicker::Kind::Projects);
+            values.contexts = NamePicker::Read(GetDlgItem(dialog, IDC_TASK_CONTEXT), NamePicker::Kind::Contexts);
             values.due = date;
             values.link = Button_GetCheck(GetDlgItem(dialog, IDC_TASK_LINK)) == BST_CHECKED;
             return true;
@@ -133,6 +127,15 @@ namespace xournal::app::TaskEditDialog
                     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
                     switch (LOWORD(wp))
                     {
+                    case IDC_TASK_PROJECT_PICK:
+                    case IDC_TASK_CONTEXT_PICK:
+                    {
+                        bool projects = LOWORD(wp) == IDC_TASK_PROJECT_PICK;
+                        NamePicker::Show(dialog, GetDlgItem(dialog, projects ? IDC_TASK_PROJECT : IDC_TASK_CONTEXT),
+                            GetDlgItem(dialog, LOWORD(wp)), projects ? state->projects : state->contexts,
+                            projects ? NamePicker::Kind::Projects : NamePicker::Kind::Contexts);
+                        return TRUE;
+                    }
                     case IDC_TASK_HAS_DUE:
                         EnableWindow(GetDlgItem(dialog, IDC_TASK_DUE),
                             Button_GetCheck(GetDlgItem(dialog, IDC_TASK_HAS_DUE)) == BST_CHECKED);

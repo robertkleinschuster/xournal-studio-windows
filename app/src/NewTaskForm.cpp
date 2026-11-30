@@ -1,6 +1,7 @@
 #include "NewTaskForm.h"
 
 #include "ChildControls.h"
+#include "NamePicker.h"
 
 #include "xournal/base/Error.h"
 #include "xournal/base/Log.h"
@@ -26,22 +27,26 @@ namespace xournal::app
 
     void NewTaskForm::UpdateFonts()
     {
-        for (HWND control : { text, projectLabel, project, contextLabel, context, hasDue, due, linkPage, addButton })
+        for (HWND control : { text, projectLabel, project, projectButton, contextLabel, context, contextButton, hasDue, due,
+            linkPage, addButton })
             ChildControls::UseMessageFont(control);
     }
 
-    NewTaskForm::NewTaskForm(HWND parent, int firstId, bool link) : addId(firstId + 3), hasDueId(firstId + 4), offersLink(link)
+    NewTaskForm::NewTaskForm(HWND parent, int firstId, bool link)
+        : addId(firstId + 3), hasDueId(firstId + 4), projectButtonId(firstId + 5), contextButtonId(firstId + 7), offersLink(link)
     {
         text = ChildControls::Create(parent, WC_EDITW, L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, firstId);
         Edit_SetCueBannerTextFocused(text, L"Neue Aufgabe (Eingabe fügt hinzu)", TRUE);
-        projectLabel = ChildControls::Create(parent, WC_STATICW, L"Projekt:", SS_CENTERIMAGE, firstId + 5);
-        project = ChildControls::Create(parent, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL,
-            firstId + 6);
-        if (!ComboBox_SetCueBannerText(project, L"Keines")) LogError("CB_SETCUEBANNER (new task project) failed");
-        contextLabel = ChildControls::Create(parent, WC_STATICW, L"Kontext:", SS_CENTERIMAGE, firstId + 7);
-        context = ChildControls::Create(parent, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL,
-            firstId + 8);
-        if (!ComboBox_SetCueBannerText(context, L"Keiner")) LogError("CB_SETCUEBANNER (new task context) failed");
+        // Projekte / Kontexte: the names as a list in a text box, the button's menu offers the used ones (NamePicker).
+        auto names = [&](HWND& label, HWND& box, HWND& button, wchar_t const* title, int id, int buttonId)
+        {
+            label = ChildControls::Create(parent, WC_STATICW, title, SS_CENTERIMAGE, 0);
+            box = ChildControls::Create(parent, WC_EDITW, L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, id);
+            Edit_SetCueBannerTextFocused(box, L"Keine", FALSE);
+            button = ChildControls::Create(parent, WC_BUTTONW, L"\u25BE", WS_TABSTOP | BS_PUSHBUTTON, buttonId);
+        };
+        names(projectLabel, project, projectButton, L"Projekte:", firstId + 6, projectButtonId);
+        names(contextLabel, context, contextButton, L"Kontexte:", firstId + 8, contextButtonId);
         hasDue = ChildControls::Create(parent, WC_BUTTONW, L"Fällig am:", WS_TABSTOP | BS_AUTOCHECKBOX, hasDueId);
         due = ChildControls::Create(parent, DATETIMEPICK_CLASSW, L"", WS_TABSTOP | DTS_SHORTDATEFORMAT, firstId + 1);
         linkPage = ChildControls::Create(parent, WC_BUTTONW, L"Mit dieser Seite verknüpfen", WS_TABSTOP | BS_AUTOCHECKBOX, firstId + 2);
@@ -62,19 +67,30 @@ namespace xournal::app
     {
         auto px = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
         // Windows' sizes: text boxes and buttons 23 DIP high, 7 DIP between related controls; a check box's text starts
-        // about 20 DIP after its left edge. A drop-down combo box's height includes its list (comctl32 sizes the closed
-        // box by its font).
-        int y = top, height = px(23), gap = px(7), addWidth = px(84), listHeight = px(200);
-        struct Field { HWND label, box; int labelWidth, boxWidth; };
+        // about 20 DIP after its left edge.
+        int y = top, height = px(23), gap = px(7), addWidth = px(84);
+        struct Field { HWND label, box, button; int labelWidth, boxWidth; };
         Field fields[] = {
-            { projectLabel, project, ChildControls::TextWidth(projectLabel) + gap, px(130) },
-            { contextLabel, context, ChildControls::TextWidth(contextLabel) + gap, px(130) },
-            { hasDue, due, ChildControls::TextWidth(hasDue) + px(24), px(110) },
+            { projectLabel, project, projectButton, ChildControls::TextWidth(projectLabel) + gap, px(150) },
+            { contextLabel, context, contextButton, ChildControls::TextWidth(contextLabel) + gap, px(150) },
+            { hasDue, due, nullptr, ChildControls::TextWidth(hasDue) + px(24), px(110) },
+        };
+        // A box with its picker button (square, 2 DIP apart) or the date picker.
+        auto placeBox = [&](Field const& f, int x, int row, int boxWidth)
+        {
+            if (!f.button)
+            {
+                MoveWindow(f.box, x, row, boxWidth, height, TRUE);
+                return;
+            }
+            int edit = std::max(0, boxWidth - height - px(2));
+            MoveWindow(f.box, x, row, edit, height, TRUE);
+            MoveWindow(f.button, x + edit + px(2), row, height, height, TRUE);
         };
         auto place = [&](Field const& f, int x, int row, int boxWidth)
         {
             MoveWindow(f.label, x, row, f.labelWidth, height, TRUE);
-            MoveWindow(f.box, x + f.labelWidth, row, boxWidth, f.box == due ? height : listHeight, TRUE);
+            placeBox(f, x + f.labelWidth, row, boxWidth);
         };
         int fieldsWidth = 0;
         for (auto const& f : fields) fieldsWidth += f.labelWidth + f.boxWidth;
@@ -117,7 +133,7 @@ namespace xournal::app
             {
                 MoveWindow(f.label, left, y, width, height, TRUE);
                 y += height + px(2);
-                MoveWindow(f.box, left, y, width, f.box == due ? height : listHeight, TRUE);
+                placeBox(f, left, y, width);
                 y += height + gap;
             }
             MoveWindow(addButton, left + std::max(0, width - addWidth), y, std::min(width, addWidth), height, TRUE);
@@ -153,7 +169,7 @@ namespace xournal::app
 
     void NewTaskForm::Show(bool visible)
     {
-        for (HWND control : { text, projectLabel, project, contextLabel, context, hasDue, due, addButton })
+        for (HWND control : { text, projectLabel, project, projectButton, contextLabel, context, contextButton, hasDue, due, addButton })
         {
             ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
         }
@@ -168,21 +184,8 @@ namespace xournal::app
 
     void NewTaskForm::SetOffered(std::vector<std::wstring> const& projects, std::vector<std::wstring> const& contexts)
     {
-        auto fill = [](HWND box, std::vector<std::wstring> const& names, std::vector<std::wstring>& shown)
-        {
-            if (names == shown) return; // refilling would clear what is being typed
-            std::wstring typed = TextOf(box);
-            ComboBox_ResetContent(box);
-            for (auto const& name : names)
-            {
-                int index = ComboBox_AddString(box, name.c_str());
-                if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (new task names)", E_FAIL);
-            }
-            shown = names;
-            SetWindowTextW(box, typed.c_str());
-        };
-        fill(project, projects, offeredProjects);
-        fill(context, contexts, offeredContexts);
+        offeredProjects = projects;
+        offeredContexts = contexts;
     }
 
     void NewTaskForm::UpdateDueEnabled()
@@ -194,8 +197,8 @@ namespace xournal::app
     {
         Entry entry;
         entry.text = TextOf(text);
-        entry.project = TodoTxt::ProjectName(TextOf(project));
-        entry.context = TodoTxt::ContextName(TextOf(context));
+        entry.projects = NamePicker::Read(project, NamePicker::Kind::Projects);
+        entry.contexts = NamePicker::Read(context, NamePicker::Kind::Contexts);
         if (Button_GetCheck(hasDue) == BST_CHECKED)
         {
             SYSTEMTIME chosen{};
@@ -222,6 +225,13 @@ namespace xournal::app
         if (id == hasDueId)
         {
             UpdateDueEnabled();
+            return true;
+        }
+        if (id == projectButtonId || id == contextButtonId)
+        {
+            bool projects = id == projectButtonId;
+            NamePicker::Show(GetParent(text), projects ? project : context, projects ? projectButton : contextButton,
+                projects ? offeredProjects : offeredContexts, projects ? NamePicker::Kind::Projects : NamePicker::Kind::Contexts);
             return true;
         }
         if (id != addId)

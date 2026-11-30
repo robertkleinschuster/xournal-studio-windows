@@ -398,6 +398,39 @@ namespace xournal
 
     std::wstring TodoTask::ToString() const { return TodoTxt::Format(*this); }
 
+    namespace
+    {
+        std::vector<std::wstring> MarkedNames(std::wstring_view typed, wchar_t mark)
+        {
+            std::vector<std::wstring> names;
+            size_t from = 0;
+            while (from <= typed.size())
+            {
+                size_t end = typed.find_first_of(L",;", from);
+                if (end == std::wstring_view::npos) end = typed.size();
+                auto name = MarkedName(typed.substr(from, end - from), mark);
+                if (name && std::find(names.begin(), names.end(), *name) == names.end()) names.push_back(*name);
+                from = end + 1;
+            }
+            return names;
+        }
+
+        std::wstring ReplaceAllMarked(std::wstring_view description, wchar_t mark, std::vector<std::wstring> const& from,
+            std::vector<std::wstring> const& to)
+        {
+            std::wstring result(description);
+            for (auto const& name : from)
+            {
+                if (std::find(to.begin(), to.end(), name) == to.end()) result = ReplaceMarked(result, mark, name, std::nullopt);
+            }
+            for (auto const& name : to)
+            {
+                if (std::find(from.begin(), from.end(), name) == from.end()) result = ReplaceMarked(result, mark, std::nullopt, name);
+            }
+            return result;
+        }
+    }
+
     namespace TodoTxt
     {
         // Exactly as the todo.txt format rules read a line: "x " (lowercase, followed by a space) at the very start marks
@@ -499,6 +532,21 @@ namespace xournal
 
         std::optional<std::wstring> ProjectName(std::wstring_view typed) { return MarkedName(typed, L'+'); }
         std::optional<std::wstring> ContextName(std::wstring_view typed) { return MarkedName(typed, L'@'); }
+
+        std::vector<std::wstring> ProjectNames(std::wstring_view typed) { return MarkedNames(typed, L'+'); }
+        std::vector<std::wstring> ContextNames(std::wstring_view typed) { return MarkedNames(typed, L'@'); }
+
+        std::wstring ReplaceProjects(std::wstring_view description, std::vector<std::wstring> const& from,
+            std::vector<std::wstring> const& to)
+        {
+            return ReplaceAllMarked(description, L'+', from, to);
+        }
+
+        std::wstring ReplaceContexts(std::wstring_view description, std::vector<std::wstring> const& from,
+            std::vector<std::wstring> const& to)
+        {
+            return ReplaceAllMarked(description, L'@', from, to);
+        }
 
         TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority)
         {

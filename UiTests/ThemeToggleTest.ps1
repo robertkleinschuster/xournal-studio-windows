@@ -28,7 +28,7 @@ function ClickTab([string]$name) {
 Invoke-Test {
     New-Item -ItemType Directory -Force "$out\config","$out\project" | Out-Null
     Copy-Item 'C:\sbx\data\Schaltungen.*' "$out\project"
-    @('2000-01-01 Frist abgelaufen due:2000-01-02', 'Aufgabe ohne Frist +Uni',
+    @('2000-01-01 Frist abgelaufen due:2000-01-02', 'Aufgabe ohne Frist +Hochschule',
         'x 2000-01-02 2000-01-01 Abgeschlossene Aufgabe') | Set-Content "$out\project\todo.txt" -Encoding ascii
     $env:XOURNAL_STUDIO_CONFIG_DIR = "$out\config"
     $env:XOURNAL_STUDIO_LOG = "$out\app.log"
@@ -87,7 +87,7 @@ Invoke-Test {
     $bitmap = New-Object Drawing.Bitmap "$out\02-dark-tasks.png"
     try {
         $scale = $dpi / 96.0
-        # Sample above each task row, where the left-aligned group label is painted (three groups: +Uni, Ohne Projekt, Erledigt).
+        # Sample above each task row, where the left-aligned group label is painted (three groups: Hochschule, Ohne Projekt, Erledigt).
         foreach ($row in 'Frist abgelaufen', 'Aufgabe ohne Frist', 'Abgeschlossene Aufgabe') {
             $point = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $row
             if ($LASTEXITCODE -ne 0) { throw "Task '$row' not found." }

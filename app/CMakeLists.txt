@@ -21,6 +21,7 @@ add_executable(XournalStudio WIN32
     src/TodoTab.cpp
     src/TodoView.cpp
     src/TaskListView.cpp
+    src/NamePicker.cpp
     src/NewTaskForm.cpp
     src/TaskEditDialog.cpp
     src/TasksPane.cpp

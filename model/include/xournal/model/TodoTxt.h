@@ -87,6 +87,17 @@ namespace xournal
         /// whitespace runs as '-' (a project ends at whitespace). Nothing when empty.
         std::optional<std::wstring> ProjectName(std::wstring_view typed);
         std::optional<std::wstring> ContextName(std::wstring_view typed);
+        /// A typed list of projects / contexts ("GET, Mathe"; ',' or ';' between names): each as ProjectName /
+        /// ContextName makes it, in order, each once, empty ones left out.
+        std::vector<std::wstring> ProjectNames(std::wstring_view typed);
+        std::vector<std::wstring> ContextNames(std::wstring_view typed);
+        /// The projects / contexts of a description changed from `from` (what a field showed) to `to`: the ones no
+        /// longer listed removed, new ones added (before the key:value tags), the others kept where they stand. Nothing
+        /// changes when the lists name the same.
+        std::wstring ReplaceProjects(std::wstring_view description, std::vector<std::wstring> const& from,
+            std::vector<std::wstring> const& to);
+        std::wstring ReplaceContexts(std::wstring_view description, std::vector<std::wstring> const& from,
+            std::vector<std::wstring> const& to);
         /// The priority of an open task set (A-Z) or removed; a done task's priority is its pri: tag.
         TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority);
         /// The words of a task as the app shows and edits them (todo.txt stays the file's format, the GUI sets the

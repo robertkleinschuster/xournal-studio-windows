@@ -1,8 +1,8 @@
 #pragma once
 
 // "Aufgabe bearbeiten": a modal dialog (a dialog resource, comctl32 controls) with a task's fields as the app shows them
-// (todo.txt stays the file's notation): its words, its priority (Keine, A-Z), its first project and first context
-// (combo boxes offering the ones already used; a new one may be typed), its due date ("Fällig am:" check box + date
+// (todo.txt stays the file's notation): its words, its priority (Keine, A-Z), its projects and contexts (NamePicker:
+// a list typed or picked from the used ones), its due date ("Fällig am:" check box + date
 // picker) and its page link (keep / remove, or link the page in view; a long document name wraps to a second line).
 // It only asks; TaskCommands writes the line.
 
@@ -20,14 +20,14 @@ namespace xournal::app::TaskEditDialog
     {
         std::wstring text;              // the words (TodoTxt::Words)
         std::optional<wchar_t> priority;
-        std::wstring project;           // as typed (empty: none)
-        std::wstring context;           // as typed (empty: none)
+        std::vector<std::wstring> projects; // valid names, in order
+        std::vector<std::wstring> contexts;
         std::optional<Date> due;
         bool link = false;              // keep the link (or link the page in view when there is none)
         bool operator==(Values const&) const = default;
     };
 
-    /// `projects`, `contexts`: offered in the combo boxes; `linkText`: what the task links to ("Blatt 3.xopp, Seite 2"), empty when
+    /// `projects`, `contexts`: offered by the picker buttons; `linkText`: what the task links to ("Blatt 3.xopp, Seite 2"), empty when
     /// it has no link; `canLink`: a page is in view that a task without link could get. Nothing when cancelled.
     std::optional<Values> Show(HWND owner, Values const& values, std::vector<std::wstring> const& projects,
         std::vector<std::wstring> const& contexts, std::wstring const& linkText, bool canLink);

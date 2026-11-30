@@ -362,8 +362,11 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   (user, 2026-11-30: "todo.txt ist ja nur internes format", "es soll alles via GUI und Touch bedienbar sein"): no +, @
   or (A) on screen (groups, filter tree, columns, info tips: "GET", "home", "Priorität A"); texts show and edit only a
   task's words (`TodoTxt::Words`/`WithWords`: projects, contexts and tags stay in the line); the form and the edit
-  dialog have Projekt and Kontext combo boxes offering the used ones (first project/context; others stay in the line);
-  a new project/context is written before the key:value tags. Typed +x/@y still count. The link column names the
+  dialog have **Projekte and Kontexte fields for all of a task's names** (user: "eigentlich sollten wir mehrere
+  unterstützen", "todo.txt spec supporten + unsere erweiterungen"; `NamePicker`: a text box listing them "GET, Mathe",
+  typed or toggled in its ▾ button's check-mark menu of the used names - a menu is the native multiple choice that works
+  with pen and finger); only the names that changed are written (`ReplaceProjects`/`ReplaceContexts`), new ones before
+  the key:value tags. Typed +x/@y in the words still count. The link column names the
   **document** (path below todo.txt's folder without extension; the page is in the info tip and the click still opens
   it; user: "die seite ist ja sowieso eher uninteressant"), Gruppieren nach and the filter tree have Dokument; the side
   pane has no priority column (its titles need the width; Dokument at most 80 DIP); the dialog's link check box wraps
