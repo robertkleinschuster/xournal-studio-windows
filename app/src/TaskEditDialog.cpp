@@ -19,7 +19,7 @@ namespace xournal::app::TaskEditDialog
         struct State
         {
             Values values;
-            std::vector<std::wstring> categories;
+            std::vector<std::wstring> projects;
             std::wstring linkText;
             bool canLink = false;
         };
@@ -33,32 +33,30 @@ namespace xournal::app::TaskEditDialog
             return value;
         }
 
-        // A multi-line edit control separates lines with CR LF.
-        std::wstring WithCrLf(std::wstring const& text)
-        {
-            std::wstring result;
-            for (wchar_t c : text)
-            {
-                if (c == L'\n') result += L'\r';
-                result += c;
-            }
-            return result;
-        }
-
         void Init(HWND dialog, State const& state)
         {
             if (!SetDlgItemTextW(dialog, IDC_TASK_TEXT, state.values.text.c_str()))
                 ThrowLastError("SetDlgItemText (task edit)");
-            HWND category = GetDlgItem(dialog, IDC_TASK_CATEGORY);
-            for (auto const& name : state.categories)
+
+            // Priorität: Keine, then A-Z as todo.txt writes them; item i (> 0) is 'A' + i - 1.
+            HWND priority = GetDlgItem(dialog, IDC_TASK_PRIORITY);
+            if (ComboBox_AddString(priority, L"Keine") < 0) ThrowHr("CB_ADDSTRING (task priority)", E_FAIL);
+            for (wchar_t p = L'A'; p <= L'Z'; ++p)
             {
-                int index = ComboBox_AddString(category, name.c_str());
-                if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task edit categories)", E_FAIL);
+                wchar_t text[2]{ p };
+                if (ComboBox_AddString(priority, text) < 0) ThrowHr("CB_ADDSTRING (task priority)", E_FAIL);
             }
-            if (!ComboBox_SetCueBannerText(category, L"Keine")) LogError("CB_SETCUEBANNER (task edit category) failed");
-            if (!SetWindowTextW(category, state.values.category.c_str())) ThrowLastError("SetWindowText (task edit category)");
-            if (!SetDlgItemTextW(dialog, IDC_TASK_DETAILS, WithCrLf(state.values.details).c_str()))
-                ThrowLastError("SetDlgItemText (task edit description)");
+            if (ComboBox_SetCurSel(priority, state.values.priority ? *state.values.priority - L'A' + 1 : 0) == CB_ERR)
+                ThrowHr("CB_SETCURSEL (task priority)", E_FAIL);
+
+            HWND project = GetDlgItem(dialog, IDC_TASK_PROJECT);
+            for (auto const& name : state.projects)
+            {
+                int index = ComboBox_AddString(project, name.c_str());
+                if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task edit projects)", E_FAIL);
+            }
+            if (!ComboBox_SetCueBannerText(project, L"Keines")) LogError("CB_SETCUEBANNER (task edit project) failed");
+            if (!SetWindowTextW(project, state.values.project.c_str())) ThrowLastError("SetWindowText (task edit project)");
 
             // Without a date the picker shows today, disabled; the check box enables it.
             HWND due = GetDlgItem(dialog, IDC_TASK_DUE);
@@ -85,12 +83,12 @@ namespace xournal::app::TaskEditDialog
             }
         }
 
-        // False: the title is empty (the dialog stays open).
+        // False: the text is empty (the dialog stays open).
         bool Read(HWND dialog, Values& values)
         {
             HWND text = GetDlgItem(dialog, IDC_TASK_TEXT);
-            std::wstring title = TextOf(text);
-            if (Trim(title).empty())
+            std::wstring typed = TextOf(text);
+            if (Trim(typed).empty())
             {
                 MessageBeep(MB_ICONWARNING);
                 SetFocus(text);
@@ -104,9 +102,10 @@ namespace xournal::app::TaskEditDialog
                     ThrowHr("DTM_GETSYSTEMTIME (task edit)", E_FAIL);
                 date = Date{ chosen.wYear, chosen.wMonth, chosen.wDay };
             }
-            values.text = std::wstring(Trim(title));
-            values.category = TextOf(GetDlgItem(dialog, IDC_TASK_CATEGORY));
-            values.details = TextOf(GetDlgItem(dialog, IDC_TASK_DETAILS));
+            int priority = ComboBox_GetCurSel(GetDlgItem(dialog, IDC_TASK_PRIORITY));
+            values.text = std::wstring(Trim(typed));
+            values.priority = priority > 0 ? std::optional(static_cast<wchar_t>(L'A' + priority - 1)) : std::nullopt;
+            values.project = TextOf(GetDlgItem(dialog, IDC_TASK_PROJECT));
             values.due = date;
             values.link = Button_GetCheck(GetDlgItem(dialog, IDC_TASK_LINK)) == BST_CHECKED;
             return true;
@@ -122,7 +121,7 @@ namespace xournal::app::TaskEditDialog
                 case WM_INITDIALOG:
                     Dialogs::SetState(dialog, lp);
                     Init(dialog, *reinterpret_cast<State*>(lp));
-                    return TRUE; // the title box gets the focus
+                    return TRUE; // the text box gets the focus
                 case WM_COMMAND:
                 {
                     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
@@ -156,10 +155,10 @@ namespace xournal::app::TaskEditDialog
         }
     }
 
-    std::optional<Values> Show(HWND owner, Values const& values, std::vector<std::wstring> const& categories,
+    std::optional<Values> Show(HWND owner, Values const& values, std::vector<std::wstring> const& projects,
         std::wstring const& linkText, bool canLink)
     {
-        State state{ values, categories, linkText, canLink };
+        State state{ values, projects, linkText, canLink };
         INT_PTR result = DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_TASK_EDIT), owner, Proc,
             reinterpret_cast<LPARAM>(&state));
         if (result <= 0)

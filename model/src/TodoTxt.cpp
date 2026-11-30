@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <format>
 #include <vector>
 
@@ -174,7 +175,8 @@ namespace xournal
 
     namespace
     {
-        bool IsCategory(std::wstring_view token) { return token.size() > 1 && token[0] == L'+'; }
+        // todo.txt rule 3: '+' after a space (a token's start), then any non-whitespace.
+        bool IsProject(std::wstring_view token) { return token.size() > 1 && token[0] == L'+'; }
 
         // A tag value: todo.txt's key:value values "must consist of non-whitespace characters", so every whitespace
         // character is percent-encoded (its UTF-8 bytes, as Unescape reads them back), and so are '%' and '#' (the
@@ -204,40 +206,33 @@ namespace xournal
             return encoded;
         }
 
-        // CR LF and CR as LF.
-        std::wstring WithLf(std::wstring_view text)
+        // The names of the tokens starting with `mark` ('+' project, '@' context), each once, in order.
+        std::vector<std::wstring> Marked(std::wstring_view description, wchar_t mark)
         {
-            std::wstring result;
-            for (size_t i = 0; i < text.size(); ++i)
+            std::vector<std::wstring> names;
+            for (auto const& token : Tokens(description))
             {
-                if (text[i] == L'\r')
+                if (token.text.size() > 1 && token.text[0] == mark)
                 {
-                    result += L'\n';
-                    if (i + 1 < text.size() && text[i + 1] == L'\n') ++i;
-                }
-                else
-                {
-                    result += text[i];
+                    std::wstring name(token.text.substr(1));
+                    if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(std::move(name));
                 }
             }
-            return result;
+            return names;
         }
     }
 
-    std::optional<std::wstring> TodoTask::Category() const
+    std::optional<std::wstring> TodoTask::Project() const
     {
         for (auto const& token : Tokens(description))
         {
-            if (IsCategory(token.text)) return std::wstring(token.text.substr(1));
+            if (IsProject(token.text)) return std::wstring(token.text.substr(1));
         }
         return std::nullopt;
     }
 
-    std::wstring TodoTask::Details() const
-    {
-        auto desc = Tag(L"desc");
-        return desc ? Unescape(*desc) : std::wstring();
-    }
+    std::vector<std::wstring> TodoTask::Projects() const { return Marked(description, L'+'); }
+    std::vector<std::wstring> TodoTask::Contexts() const { return Marked(description, L'@'); }
 
     std::optional<std::wstring> TodoTask::Tag(std::wstring_view key) const
     {
@@ -409,23 +404,23 @@ namespace xournal
             return task;
         }
 
-        std::wstring SetCategory(std::wstring_view description, std::optional<std::wstring> const& category)
+        std::wstring SetProject(std::wstring_view description, std::optional<std::wstring> const& project)
         {
             for (auto const& token : Tokens(description))
             {
-                if (IsCategory(token.text))
+                if (IsProject(token.text))
                 {
                     std::wstring replaced(description.substr(0, token.start));
-                    if (category) replaced += L"+" + *category;
+                    if (project) replaced += L"+" + *project;
                     replaced += description.substr(token.start + token.text.size());
                     return Collapse(replaced);
                 }
             }
-            if (!category) return std::wstring(description);
-            return std::wstring(Trim(std::wstring(description) + L" +" + *category));
+            if (!project) return std::wstring(description);
+            return std::wstring(Trim(std::wstring(description) + L" +" + *project));
         }
 
-        std::optional<std::wstring> CategoryName(std::wstring_view typed)
+        std::optional<std::wstring> ProjectName(std::wstring_view typed)
         {
             std::wstring_view rest = Trim(typed);
             while (!rest.empty() && rest[0] == L'+') rest = Trim(rest.substr(1));
@@ -438,21 +433,29 @@ namespace xournal
             return name.empty() ? std::nullopt : std::optional(name);
         }
 
-        std::wstring SetDetails(std::wstring_view description, std::wstring_view details)
+        TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority)
         {
-            std::wstring text = WithLf(Trim(details));
-            return SetTag(description, L"desc", text.empty() ? std::nullopt : std::optional(Escape(text)));
+            TodoTask changed = task;
+            if (priority && (*priority < L'A' || *priority > L'Z')) priority.reset();
+            if (task.done)
+            {
+                changed.description = SetTag(task.description, L"pri", priority ? std::optional(std::wstring(1, *priority)) : std::nullopt);
+            }
+            else
+            {
+                changed.priority = priority;
+            }
+            return changed;
         }
 
         std::wstring TitleText(TodoTask const& task)
         {
-            std::wstring text = SetTag(SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt), L"desc", std::nullopt);
-            return SetCategory(text, std::nullopt);
+            return SetProject(SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt), std::nullopt);
         }
 
         std::wstring EditText(TodoTask const& task)
         {
-            std::wstring text = SetTag(SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt), L"desc", std::nullopt);
+            std::wstring text = SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt);
             return !task.done && task.priority ? std::format(L"({}) {}", *task.priority, text) : text;
         }
 
@@ -472,7 +475,6 @@ namespace xournal
             changed.description = rest;
             if (auto due = task.Tag(L"due")) changed.description = SetTag(changed.description, L"due", *due);
             if (auto doc = task.Tag(L"doc")) changed.description = SetTag(changed.description, L"doc", *doc);
-            if (auto desc = task.Tag(L"desc")) changed.description = SetTag(changed.description, L"desc", *desc);
             return changed;
         }
 

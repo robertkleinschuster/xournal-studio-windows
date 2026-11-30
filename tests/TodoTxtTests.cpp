@@ -107,38 +107,42 @@ namespace xournal::tests
         EXPECT_EQ(L"x 2026-11-10 2026-11-06 (B) Blatt 4", TodoTxt::WithEditText(task, L"(B) Blatt 4").ToString());
     }
 
-    // Category = the first +project tag; set in place, added at the end, removed; a typed name made a valid tag.
-    TEST(TodoTxt, CategoryIsTheFirstProjectTag)
+    // The first project: set in place, added at the end, removed; a typed name made a valid project.
+    TEST(TodoTxt, FirstProjectIsSetInPlace)
     {
         auto task = *TodoTxt::Parse(L"2026-11-06 Blatt 3 +Mathe +uni due:2026-11-20");
-        EXPECT_EQ(L"Mathe", task.Category());
-        EXPECT_FALSE(TodoTxt::Parse(L"2026-11-06 Blatt 3 a+b + due:2026-11-20")->Category());
-        EXPECT_EQ(L"Blatt 3 +GET +uni due:2026-11-20", TodoTxt::SetCategory(task.description, L"GET"));
-        EXPECT_EQ(L"Blatt 3 +uni due:2026-11-20", TodoTxt::SetCategory(task.description, std::nullopt));
-        EXPECT_EQ(L"Blatt 3 +GET", TodoTxt::SetCategory(L"Blatt 3", L"GET"));
-        EXPECT_EQ(L"Lineare-Algebra", TodoTxt::CategoryName(L"  +Lineare  Algebra "));
-        EXPECT_FALSE(TodoTxt::CategoryName(L" + "));
+        EXPECT_EQ(L"Mathe", task.Project());
+        EXPECT_FALSE(TodoTxt::Parse(L"2026-11-06 Blatt 3 a+b + due:2026-11-20")->Project());
+        EXPECT_EQ(L"Blatt 3 +GET +uni due:2026-11-20", TodoTxt::SetProject(task.description, L"GET"));
+        EXPECT_EQ(L"Blatt 3 +uni due:2026-11-20", TodoTxt::SetProject(task.description, std::nullopt));
+        EXPECT_EQ(L"Blatt 3 +GET", TodoTxt::SetProject(L"Blatt 3", L"GET"));
+        EXPECT_EQ(L"Lineare-Algebra", TodoTxt::ProjectName(L"  +Lineare  Algebra "));
+        EXPECT_FALSE(TodoTxt::ProjectName(L" + "));
+        EXPECT_EQ(L"Blatt 3 +uni", TodoTxt::TitleText(task));
     }
 
-    // The description: several lines in one desc: tag, read back exactly; not part of the title or the in-place edit.
-    TEST(TodoTxt, DetailsAreOneEncodedTag)
+    // Priority: an open task's "(A) ", a done task's pri: tag; anything but A-Z removes it.
+    TEST(TodoTxt, PriorityIsSetTheTodoTxtWay)
     {
-        std::wstring description = TodoTxt::SetDetails(L"Blatt 3 +Mathe due:2026-11-20", L"Aufgabe 2 #b:\r\n100% Ü\tfertig ");
-        EXPECT_EQ(L"Blatt 3 +Mathe due:2026-11-20 desc:Aufgabe%202%20%23b:%0A100%25%20Ü%09fertig", description);
-        TodoTask task{ .description = description };
-        EXPECT_EQ(L"Aufgabe 2 #b:\n100% Ü\tfertig", task.Details());
-        EXPECT_EQ(L"Blatt 3 +Mathe", task.Title());
-        EXPECT_EQ(L"Blatt 3", TodoTxt::TitleText(task));
-        EXPECT_EQ(L"Blatt 3 +Mathe", TodoTxt::EditText(task));
-        EXPECT_EQ(L"Blatt 4 +Mathe due:2026-11-20 desc:Aufgabe%202%20%23b:%0A100%25%20Ü%09fertig",
-            TodoTxt::WithEditText(task, L"Blatt 4 +Mathe").description);
-        EXPECT_EQ(L"Blatt 3 +Mathe due:2026-11-20", TodoTxt::SetDetails(description, L" \r\n "));
-        EXPECT_EQ(L"x desc:%2F/y", TodoTxt::SetDetails(L"x", L"//y")); // not read as a link
-        EXPECT_EQ(L"//y", TodoTask{ .description = L"x desc:%2F/y" }.Details());
-        // Values hold no whitespace of any kind: a no-break space as its UTF-8 bytes, read back exactly.
-        std::wstring nbsp = TodoTxt::SetDetails(L"x", L"a b");
-        EXPECT_EQ(L"x desc:a%C2%A0b", nbsp);
-        EXPECT_EQ(L"a b", TodoTask{ .description = nbsp }.Details());
+        auto open = *TodoTxt::Parse(L"2026-11-06 Blatt 3");
+        EXPECT_EQ(L"(B) 2026-11-06 Blatt 3", TodoTxt::WithPriority(open, L'B').ToString());
+        EXPECT_EQ(L"2026-11-06 Blatt 3", TodoTxt::WithPriority(*TodoTxt::Parse(L"(B) 2026-11-06 Blatt 3"), std::nullopt).ToString());
+        EXPECT_EQ(L"2026-11-06 Blatt 3", TodoTxt::WithPriority(open, L'b').ToString());
+        auto done = *TodoTxt::Parse(L"x 2026-11-10 2026-11-06 Blatt 3 pri:A");
+        EXPECT_EQ(L"x 2026-11-10 2026-11-06 Blatt 3 pri:C", TodoTxt::WithPriority(done, L'C').ToString());
+        EXPECT_EQ(L"x 2026-11-10 2026-11-06 Blatt 3", TodoTxt::WithPriority(done, std::nullopt).ToString());
+    }
+
+    // Tag values hold no whitespace: a document link percent-encodes every whitespace (UTF-8), '%', '#' and a leading
+    // '/' (it would read as a link), and resolves back to the same file.
+    TEST(TodoTxt, DocumentLinksEncodeEveryWhitespace)
+    {
+        TempFolder temp;
+        auto todo = temp / L"todo.txt";
+        auto doc = temp.Path() / L"a\u00A0b c.xopp";
+        auto link = TodoTxt::DocumentLink(todo, doc, -1);
+        EXPECT_EQ(L"a%C2%A0b%20c.xopp", link);
+        EXPECT_EQ(doc, TodoTxt::ResolveDocumentLink(todo, link)->first);
     }
 
     // Every example of the todo.txt format rules (github.com/todotxt/todo.txt, README.md), read as the rules say and
@@ -200,10 +204,10 @@ namespace xournal::tests
     // Projects: '+' after a space (or at the start of the description), any non-whitespace, case-sensitive, several.
     TEST(TodoTxt, ProjectsFollowTheRules)
     {
-        EXPECT_EQ(L"Family", TodoTxt::Parse(L"(A) Call Mom +Family +PeaceLoveAndHappiness @iphone @phone")->Category());
-        EXPECT_FALSE(TodoTxt::Parse(L"Learn how to add 2+2")->Category());
-        EXPECT_EQ(L"GarageSale", TodoTxt::Parse(L"+GarageSale signs")->Category());
-        EXPECT_EQ(L"Ü-1:2", TodoTxt::Parse(L"x +Ü-1:2")->Category());
+        EXPECT_EQ(L"Family", TodoTxt::Parse(L"(A) Call Mom +Family +PeaceLoveAndHappiness @iphone @phone")->Project());
+        EXPECT_FALSE(TodoTxt::Parse(L"Learn how to add 2+2")->Project());
+        EXPECT_EQ(L"GarageSale", TodoTxt::Parse(L"+GarageSale signs")->Project());
+        EXPECT_EQ(L"Ü-1:2", TodoTxt::Parse(L"x +Ü-1:2")->Project());
         // key:value: the key has no colon, the value may (time:10:30).
         EXPECT_EQ(L"10:30", TodoTxt::Parse(L"Test time:10:30")->Tag(L"time"));
     }

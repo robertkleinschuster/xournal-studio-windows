@@ -87,7 +87,7 @@ Invoke-Test {
     $bitmap = New-Object Drawing.Bitmap "$out\02-dark-tasks.png"
     try {
         $scale = $dpi / 96.0
-        # Sample above each task row, where the left-aligned group label is painted (three groups: Uni, Ohne Kategorie, Erledigt).
+        # Sample above each task row, where the left-aligned group label is painted (three groups: +Uni, Ohne Projekt, Erledigt).
         foreach ($row in 'Frist abgelaufen', 'Aufgabe ohne Frist', 'Abgeschlossene Aufgabe') {
             $point = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $row
             if ($LASTEXITCODE -ne 0) { throw "Task '$row' not found." }

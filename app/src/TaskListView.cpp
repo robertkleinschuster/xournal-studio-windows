@@ -17,11 +17,6 @@ namespace xournal::app
 {
     namespace
     {
-        // Groups of categories are 1 + their index in TaskRows::categories.
-        enum GroupId : int { Uncategorized = 0x7FFF0000, Done };
-        constexpr wchar_t DueColumnTitle[] = L"Fällig";
-        constexpr wchar_t const* ColumnTitles[] = { L"Aufgabe", DueColumnTitle };
-
         LRESULT CALLBACK DrawTaskHeader(HWND list, UINT message, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR)
         {
             if (message == WM_NOTIFY && DarkColors::Enabled(list))
@@ -35,19 +30,23 @@ namespace xournal::app
                         if (DarkColors::PaintBackground(note.hwndFrom, draw.hdc)) return CDRF_NOTIFYITEMDRAW;
                         LogError("FillRect (task header background)");
                     }
-                    if (draw.dwDrawStage == CDDS_ITEMPREPAINT && draw.dwItemSpec < ARRAYSIZE(ColumnTitles))
+                    if (draw.dwDrawStage == CDDS_ITEMPREPAINT)
                     {
+                        wchar_t title[64]{};
+                        HDITEMW item{ HDI_TEXT };
+                        item.pszText = title;
+                        item.cchTextMax = ARRAYSIZE(title);
                         auto color = draw.uItemState & CDIS_HOT ? DarkColors::Selected : DarkColors::Input;
-                        if (FillRect(draw.hdc, &draw.rc, DarkColors::ControlBrush(draw.hdc, color)))
+                        if (Header_GetItem(note.hwndFrom, static_cast<int>(draw.dwItemSpec), &item) &&
+                            FillRect(draw.hdc, &draw.rc, DarkColors::ControlBrush(draw.hdc, color)))
                         {
                             RECT label = draw.rc;
                             label.left += MulDiv(6, GetDpiForWindow(note.hwndFrom), 96);
                             SetBkMode(draw.hdc, TRANSPARENT);
-                            DrawTextW(draw.hdc, ColumnTitles[draw.dwItemSpec], -1, &label,
-                                DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+                            DrawTextW(draw.hdc, title, -1, &label, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
                             return CDRF_SKIPDEFAULT;
                         }
-                        LogError("FillRect (task header item)");
+                        LogError("HDM_GETITEM/FillRect (task header item)");
                     }
                 }
             }
@@ -56,29 +55,52 @@ namespace xournal::app
 
         std::wstring Shown(TaskRow const& row)
         {
-            std::wstring text = row.task.priority ? std::format(L"({}) {}", *row.task.priority, row.title) : row.title;
-            return row.linkText.empty() ? text : text + L" · " + row.linkText;
+            return row.task.priority && !row.task.done ? std::format(L"({}) {}", *row.task.priority, row.title) : row.title;
+        }
+
+        std::wstring Joined(std::vector<std::wstring> const& names, wchar_t mark)
+        {
+            std::wstring text;
+            for (auto const& name : names)
+            {
+                if (!text.empty()) text += L' ';
+                text += mark + name;
+            }
+            return text;
+        }
+
+        std::wstring DateText(std::optional<Date> date)
+        {
+            return date ? std::format(L"{:02}.{:02}.{}", date->day, date->month, date->year) : L"";
         }
 
         // Everything about the row, for the info tip.
         std::wstring Details(TaskRow const& row)
         {
             std::wstring text = Shown(row);
+            if (!row.projects.empty()) text += L"\nProjekte: " + Joined(row.projects, L'+');
+            if (!row.contexts.empty()) text += L"\nKontexte: " + Joined(row.contexts, L'@');
             if (!row.dueText.empty()) text += std::format(L"\n{} {}", row.overdue ? L"Überfällig seit" : L"Fällig", row.dueText);
-            if (row.task.done && row.task.completed)
-            {
-                text += std::format(L"\nErledigt am {:02}.{:02}.{}", row.task.completed->day, row.task.completed->month,
-                    row.task.completed->year);
-            }
-            if (row.category) text += std::format(L"\nKategorie: {}", *row.category);
-            if (!row.details.empty()) text += L"\n\n" + row.details;
-            if (row.link) text += L"\n\nDie verknüpfte Seite öffnet das Kontextmenü.";
+            if (row.task.created) text += L"\nErstellt am " + DateText(row.task.created);
+            if (row.task.done && row.task.completed) text += L"\nErledigt am " + DateText(row.task.completed);
+            if (row.link) text += std::format(L"\nVerknüpft mit {} (Klick auf die Spalte Seite öffnet sie)", row.linkText);
             return text;
+        }
+
+        wchar_t const* Title(int column, bool full)
+        {
+            static constexpr wchar_t const* titles[] = { L"Aufgabe", L"Priorität", L"Projekte", L"Kontexte", L"Seite", L"Fällig",
+                L"Erstellt", L"Erledigt" };
+            return column == 1 && !full ? L"Pri." : titles[column];
         }
     }
 
-    TaskListView::TaskListView(HWND parent, int id)
+    TaskListView::TaskListView(HWND parent, int id, Columns set)
     {
+        columns = set == Columns::Full
+            ? std::vector{ Column::Title, Column::Priority, Column::Projects, Column::Contexts, Column::Page, Column::Due,
+                Column::Created, Column::Completed }
+            : std::vector{ Column::Title, Column::Page, Column::Due };
         list = ChildControls::Create(parent, WC_LISTVIEWW, L"Aufgaben", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
             LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | LVS_EDITLABELS, id);
         ListView_SetExtendedListViewStyle(list, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_INFOTIP | LVS_EX_LABELTIP |
@@ -90,16 +112,15 @@ namespace xournal::app
         }
         if (!SetWindowSubclass(list, DrawTaskHeader, 1, 0))
             ThrowHr("SetWindowSubclass (task header)", E_FAIL);
-        for (int i = 0; i < 2; ++i)
+        for (size_t i = 0; i < columns.size(); ++i)
         {
             LVCOLUMNW column{ LVCF_TEXT | LVCF_WIDTH };
-            column.pszText = const_cast<wchar_t*>(ColumnTitles[i]);
+            column.pszText = const_cast<wchar_t*>(Title(static_cast<int>(columns[i]), set == Columns::Full));
             column.cx = 100;
-            if (ListView_InsertColumn(list, i, &column) < 0) ThrowLastError("ListView_InsertColumn (tasks)");
+            if (ListView_InsertColumn(list, static_cast<int>(i), &column) < 0) ThrowLastError("ListView_InsertColumn (tasks)");
         }
         if (ListView_EnableGroupView(list, TRUE) < 0) ThrowLastError("ListView_EnableGroupView (tasks)");
     }
-
 
     void TaskListView::Layout(int left, int top, int width, int height, int)
     {
@@ -108,74 +129,95 @@ namespace xournal::app
         FitColumns();
     }
 
-    // Fällig as wide as its widest text (or its header), Aufgabe the rest of the visible width.
+    // Every column but Aufgabe as wide as its widest text or its header; Aufgabe the rest of the visible width.
     void TaskListView::FitColumns()
     {
         UINT dpi = GetDpiForWindow(list);
         if (!dpi) ThrowHr("GetDpiForWindow (task list)", E_FAIL);
-        if (!dueWidth || columnsDpi != dpi)
+        HWND header = ListView_GetHeader(list);
+        if (!fitted || columnsDpi != dpi)
         {
-            if (!ListView_SetColumnWidth(list, 1, LVSCW_AUTOSIZE))
-                ThrowHr("LVM_SETCOLUMNWIDTH (measure task dates)", E_FAIL);
-            int header = ListView_GetStringWidth(list, DueColumnTitle) + MulDiv(16, static_cast<int>(dpi), 96);
-            dueWidth = std::max(header, ListView_GetColumnWidth(list, 1));
+            for (int i = 1; i < static_cast<int>(columns.size()); ++i)
+            {
+                if (!ListView_SetColumnWidth(list, i, LVSCW_AUTOSIZE_USEHEADER))
+                    ThrowHr("LVM_SETCOLUMNWIDTH (measure task column)", E_FAIL);
+                int contents = ListView_GetColumnWidth(list, i);
+                if (!ListView_SetColumnWidth(list, i, LVSCW_AUTOSIZE)) ThrowHr("LVM_SETCOLUMNWIDTH (measure task column)", E_FAIL);
+                if (ListView_GetColumnWidth(list, i) < contents && !ListView_SetColumnWidth(list, i, contents))
+                    ThrowHr("LVM_SETCOLUMNWIDTH (task column)", E_FAIL);
+            }
+            fitted = header != nullptr;
             columnsDpi = dpi;
         }
-        if (ListView_GetColumnWidth(list, 1) != dueWidth && !ListView_SetColumnWidth(list, 1, dueWidth))
-            ThrowHr("LVM_SETCOLUMNWIDTH (task dates)", E_FAIL);
+        int others = 0;
+        for (int i = 1; i < static_cast<int>(columns.size()); ++i) others += ListView_GetColumnWidth(list, i);
         RECT client{};
         if (!GetClientRect(list, &client)) ThrowLastError("GetClientRect (task list)");
-        int titleWidth = std::max(MulDiv(60, static_cast<int>(dpi), 96), static_cast<int>(client.right) - dueWidth);
+        int titleWidth = std::max(MulDiv(80, static_cast<int>(dpi), 96), static_cast<int>(client.right) - others);
         if (ListView_GetColumnWidth(list, 0) != titleWidth && !ListView_SetColumnWidth(list, 0, titleWidth))
             ThrowHr("LVM_SETCOLUMNWIDTH (task titles)", E_FAIL);
     }
 
-    void TaskListView::Show(TaskRows const& shown) try
+    std::wstring TaskListView::CellText(TaskRow const& row, Column column) const
+    {
+        switch (column)
+        {
+        case Column::Title: return Shown(row);
+        case Column::Priority:
+        {
+            auto pri = row.task.done ? row.task.Tag(L"pri") : std::optional<std::wstring>();
+            return row.task.priority ? std::wstring(1, *row.task.priority) : pri.value_or(L"");
+        }
+        case Column::Projects: return Joined(row.projects, L'+');
+        case Column::Contexts: return Joined(row.contexts, L'@');
+        case Column::Page: return row.pageText;
+        case Column::Due: return row.dueText;
+        case Column::Created: return DateText(row.task.created);
+        case Column::Completed: return DateText(row.task.completed);
+        }
+        return {};
+    }
+
+    void TaskListView::Show(TaskRows const& shown, TaskGrouping grouping) try
     {
         filling = true;
-        dueWidth = 0;
+        fitted = false;
         ChildControls::BatchRedraw redraw(list);
         if (!ListView_DeleteAllItems(list)) ThrowHr("LVM_DELETEALLITEMS (tasks)", E_FAIL);
         rows = shown.rows;
-        categories = shown.categories;
         ListView_RemoveAllGroups(list);
-        // Only groups that have tasks (in this order).
-        std::vector<int> groups;
-        for (int i = 0; i < static_cast<int>(categories.size()); ++i) groups.push_back(i + 1);
-        groups.push_back(Uncategorized);
-        groups.push_back(Done);
-        bool anyCategory = std::ranges::any_of(rows, [](TaskRow const& r) { return !r.task.done && r.category; });
-        for (int group : groups)
+        int item = 0, groupId = 0;
+        for (TaskGroup const& group : shown.Groups(grouping))
         {
-            auto count = std::ranges::count_if(rows, [&](TaskRow const& r) { return GroupOf(r) == group; });
-            if (count == 0) continue;
-            auto overdue = std::ranges::count_if(rows, [&](TaskRow const& r) { return GroupOf(r) == group && r.overdue; });
-            std::wstring name = group == Done ? L"Erledigt"
-                : group == Uncategorized ? (anyCategory ? L"Ohne Kategorie" : L"Offen")
-                : categories[static_cast<size_t>(group - 1)];
-            std::wstring header = overdue ? std::format(L"{} ({}, {} überfällig)", name, count, overdue)
-                : std::format(L"{} ({})", name, count);
+            ++groupId;
+            std::wstring header = group.overdue && grouping != TaskGrouping::Due
+                ? std::format(L"{} ({}, {} überfällig)", group.name, group.rows.size(), group.overdue)
+                : std::format(L"{} ({})", group.name, group.rows.size());
             LVGROUP g{ sizeof(g) };
             g.mask = LVGF_HEADER | LVGF_GROUPID;
             g.pszHeader = header.data();
-            g.iGroupId = group;
+            g.iGroupId = groupId;
             if (ListView_InsertGroup(list, -1, &g) < 0)
                 ThrowHr("LVM_INSERTGROUP (tasks)", E_FAIL);
-        }
-        for (size_t i = 0; i < rows.size(); i++)
-        {
-            TaskRow const& row = rows[i];
-            std::wstring title = Shown(row);
-            LVITEMW item{ LVIF_TEXT | LVIF_PARAM | LVIF_GROUPID };
-            item.iItem = static_cast<int>(i);
-            item.pszText = title.data();
-            item.lParam = static_cast<LPARAM>(i);
-            item.iGroupId = GroupOf(row);
-            int index = ListView_InsertItem(list, &item);
-            if (index < 0)
-                ThrowHr("LVM_INSERTITEM (tasks)", E_FAIL);
-            ListView_SetItemText(list, index, 1, const_cast<wchar_t*>(row.dueText.c_str()));
-            ListView_SetCheckState(list, index, row.task.done);
+            for (size_t index : group.rows)
+            {
+                TaskRow const& row = rows[index];
+                std::wstring title = CellText(row, Column::Title);
+                LVITEMW lv{ LVIF_TEXT | LVIF_PARAM | LVIF_GROUPID };
+                lv.iItem = item++;
+                lv.pszText = title.data();
+                lv.lParam = static_cast<LPARAM>(index);
+                lv.iGroupId = groupId;
+                int inserted = ListView_InsertItem(list, &lv);
+                if (inserted < 0)
+                    ThrowHr("LVM_INSERTITEM (tasks)", E_FAIL);
+                for (size_t c = 1; c < columns.size(); ++c)
+                {
+                    std::wstring text = CellText(row, columns[c]);
+                    ListView_SetItemText(list, inserted, static_cast<int>(c), text.data());
+                }
+                ListView_SetCheckState(list, inserted, row.task.done);
+            }
         }
         FitColumns();
         filling = false;
@@ -184,14 +226,6 @@ namespace xournal::app
     {
         filling = false;
         throw;
-    }
-
-    int TaskListView::GroupOf(TaskRow const& row) const
-    {
-        if (row.task.done) return Done;
-        if (!row.category) return Uncategorized;
-        auto found = std::ranges::find(categories, *row.category);
-        return found == categories.end() ? Uncategorized : 1 + static_cast<int>(found - categories.begin());
     }
 
     TaskRow const* TaskListView::RowOfItem(int item) const
@@ -234,21 +268,22 @@ namespace xournal::app
         if (draw.nmcd.dwDrawStage == (CDDS_ITEMPREPAINT | CDDS_SUBITEM))
         {
             size_t index = static_cast<size_t>(draw.nmcd.lItemlParam);
-            if (index < rows.size())
+            if (index < rows.size() && static_cast<size_t>(draw.iSubItem) < columns.size())
             {
                 TaskRow const& row = rows[index];
-                bool dueColumn = draw.iSubItem == 1;
+                Column column = columns[static_cast<size_t>(draw.iSubItem)];
+                bool due = column == Column::Due, link = column == Column::Page;
                 if (DarkColors::Enabled(list))
                 {
                     draw.clrText = row.task.done ? RGB(170, 172, 178)
-                        : dueColumn && row.overdue ? RGB(255, 153, 146)
-                        : dueColumn && row.dueSoon ? RGB(153, 198, 255)
+                        : due && row.overdue ? RGB(255, 153, 146)
+                        : (due && row.dueSoon) || link ? RGB(153, 198, 255)
                         : DarkColors::Text;
                     return CDRF_DODEFAULT;
                 }
-                draw.clrText = row.task.done ? GetSysColor(COLOR_GRAYTEXT)
-                    : dueColumn && row.overdue ? RGB(0xC4, 0x2B, 0x1C)
-                    : dueColumn && row.dueSoon ? GetSysColor(COLOR_HOTLIGHT)
+                draw.clrText = row.task.done && !link ? GetSysColor(COLOR_GRAYTEXT)
+                    : due && row.overdue ? RGB(0xC4, 0x2B, 0x1C)
+                    : (due && row.dueSoon) || link ? GetSysColor(COLOR_HOTLIGHT)
                     : GetSysColor(COLOR_WINDOWTEXT);
             }
         }
@@ -329,11 +364,34 @@ namespace xournal::app
             wcsncpy_s(empty.szMarkup, L"Keine offenen Aufgaben.", _TRUNCATE);
             return TRUE;
         }
+        case NM_CLICK:
+        {
+            // A click or tap on the Seite cell of a linked task opens the page (LVM_SUBITEMHITTEST: which cell).
+            auto const& activate = reinterpret_cast<NMITEMACTIVATE const&>(note);
+            LVHITTESTINFO hit{ activate.ptAction };
+            if (ListView_SubItemHitTest(list, &hit) < 0 || hit.iSubItem < 0 || static_cast<size_t>(hit.iSubItem) >= columns.size() ||
+                columns[static_cast<size_t>(hit.iSubItem)] != Column::Page)
+            {
+                return 0;
+            }
+            if (TaskRow const* row = RowOfItem(hit.iItem); row && row->link && linkRequested)
+            {
+                Log(std::format("tasks: link of row {} clicked", hit.iItem));
+                UiQueue::Post("tasks: open link", [this, copy = *row] { linkRequested(copy); });
+            }
+            return 0;
+        }
         case NM_DBLCLK:
-            // A double-click (mouse or pen) on a row edits the task (the dialog: text, due date, link) - after the
-            // list's own notification, since the change refills the list.
+            // A double-click (mouse or pen) on a row edits the task (the dialog) - after the list's own notification,
+            // since the change refills the list. Not on the Seite cell: its click opens the page.
             if (TaskRow const* row = RowOfItem(reinterpret_cast<NMITEMACTIVATE const&>(note).iItem); row && editRequested)
             {
+                LVHITTESTINFO hit{ reinterpret_cast<NMITEMACTIVATE const&>(note).ptAction };
+                if (ListView_SubItemHitTest(list, &hit) >= 0 && hit.iSubItem >= 0 && static_cast<size_t>(hit.iSubItem) < columns.size() &&
+                    columns[static_cast<size_t>(hit.iSubItem)] == Column::Page && row->link)
+                {
+                    return 0;
+                }
                 Log(std::format("tasks: double-click on row {}", reinterpret_cast<NMITEMACTIVATE const&>(note).iItem));
                 UiQueue::Post("tasks: edit", [this, copy = *row] { editRequested(copy); });
             }

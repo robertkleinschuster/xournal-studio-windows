@@ -16,6 +16,7 @@ add_executable(XournalStudio WIN32
     src/ExplorerCommands.cpp
     src/SyncController.cpp
     src/RemoteFetch.cpp
+    src/TaskCommands.cpp
     src/TaskRows.cpp
     src/TaskListView.cpp
     src/NewTaskForm.cpp

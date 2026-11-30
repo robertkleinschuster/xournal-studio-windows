@@ -59,6 +59,8 @@ namespace xournal::settings
         bool largeToolbarIcons = false;
         int paneTab = 0;
         bool doneTasksShown = false;
+        /// How the task lists group: "project", "context", "priority", "due" or "none" (todo.txt's axes).
+        std::wstring tasksGrouping = L"project";
         bool penHasWritten = false;
         bool mouseHintShown = false;
         /// InkPages' ToolChoices::Serialize, kept as it is.

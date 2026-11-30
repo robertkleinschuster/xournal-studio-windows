@@ -658,15 +658,22 @@ namespace xournal::app
         pane->pullRequested = [this] { OnCommand(CmdPull); };
 
         TasksPane& tasks = pane->Tasks();
-        tasks.currentPage = [this] { return std::pair(session->FilePath(), surface->PageInView().value_or(-1)); };
-        tasks.refusedWhileSyncing = [this] { return sync->RefusedWhileSyncing(L"Das Ändern der Aufgaben"); };
-        tasks.openRequested = [this](std::filesystem::path const& document, int page) { explorerCommands->Open(document, page); };
+        TaskCommands& taskCommands = tasks.Commands();
+        taskCommands.currentPage = [this] { return std::pair(session->FilePath(), surface->PageInView().value_or(-1)); };
+        taskCommands.refusedWhileSyncing = [this] { return sync->RefusedWhileSyncing(L"Das Ändern der Aufgaben"); };
+        taskCommands.openRequested = [this](std::filesystem::path const& document, int page) { explorerCommands->Open(document, page); };
         tasks.showsDoneChanged = [this](bool shown)
         {
             settings.doneTasksShown = shown;
             SaveSettings();
         };
+        tasks.groupingChanged = [this](TaskGrouping grouping)
+        {
+            settings.tasksGrouping = GroupingKey(grouping);
+            SaveSettings();
+        };
         tasks.SetShowsDone(settings.doneTasksShown);
+        tasks.SetGrouping(GroupingFromKey(settings.tasksGrouping));
         SetProjectFolder(settings.projectFolder);
 
         recovery = std::make_unique<RecoveryCopies>(window, AppFolder::Path(), *session, *view, messages);

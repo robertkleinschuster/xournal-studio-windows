@@ -1,9 +1,10 @@
 #pragma once
 
-// The Aufgaben tab's form for a new task: its title (Enter adds), its category (a combo box offering the categories
-// already used; typing a new one is allowed; it stays for the next task), an optional due date (a "Fällig am:" check box
+// The Aufgaben tab's form for a new task: its title (Enter adds), its project (todo.txt's "+project"; a combo box offering
+// the projects already used; typing a new one is allowed; it stays for the next task), an optional due date (a "Fällig am:" check box
 // that enables the date picker, as Windows' own dialogs offer optional dates), "Mit dieser Seite verknüpfen" and the
-// Hinzufügen button. A description is added with Bearbeiten. It only collects; TasksPane writes the task.
+// Hinzufügen button. The priority is set with Bearbeiten or the context menu. It only collects; TaskCommands writes the
+// task.
 
 #include "xournal/model/TodoTxt.h"
 
@@ -22,7 +23,7 @@ namespace xournal::app
         struct Entry
         {
             std::wstring text;
-            std::optional<std::wstring> category; // a valid tag name (TodoTxt::CategoryName)
+            std::optional<std::wstring> project; // a valid project name (TodoTxt::ProjectName)
             std::optional<Date> due;
             bool linkPage = false;
         };
@@ -37,11 +38,11 @@ namespace xournal::app
         void UpdateFonts();
         void Show(bool shown);
         void EnableLink(bool enabled);
-        /// The categories the combo box offers (what is typed stays).
-        void SetCategories(std::vector<std::wstring> const& categories);
+        /// The projects the combo box offers (what is typed stays).
+        void SetProjects(std::vector<std::wstring> const& projects);
 
         Entry Read() const;
-        /// After adding: the title, the date and the link cleared; the category stays.
+        /// After adding: the title, the date and the link cleared; the project stays.
         void Clear();
 
         /// The parent forwards WM_COMMAND; true when it was the form's.
@@ -56,7 +57,7 @@ namespace xournal::app
 
         int addId, hasDueId;
         HWND text = nullptr, hasDue = nullptr, due = nullptr, linkPage = nullptr, addButton = nullptr;
-        HWND categoryLabel = nullptr, category = nullptr;
+        HWND projectLabel = nullptr, project = nullptr;
         std::vector<std::wstring> offered;
     };
 }

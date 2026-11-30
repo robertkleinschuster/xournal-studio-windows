@@ -24,17 +24,17 @@ namespace xournal::app
 
     void NewTaskForm::UpdateFonts()
     {
-        for (HWND control : { text, categoryLabel, category, hasDue, due, linkPage, addButton }) ChildControls::UseMessageFont(control);
+        for (HWND control : { text, projectLabel, project, hasDue, due, linkPage, addButton }) ChildControls::UseMessageFont(control);
     }
 
     NewTaskForm::NewTaskForm(HWND parent, int firstId) : addId(firstId + 3), hasDueId(firstId + 4)
     {
         text = ChildControls::Create(parent, WC_EDITW, L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, firstId);
         Edit_SetCueBannerTextFocused(text, L"Neue Aufgabe (Eingabe fügt hinzu)", TRUE);
-        categoryLabel = ChildControls::Create(parent, WC_STATICW, L"Kategorie:", SS_CENTERIMAGE, firstId + 5);
-        category = ChildControls::Create(parent, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL,
+        projectLabel = ChildControls::Create(parent, WC_STATICW, L"Projekt:", SS_CENTERIMAGE, firstId + 5);
+        project = ChildControls::Create(parent, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL,
             firstId + 6);
-        if (!ComboBox_SetCueBannerText(category, L"Keine")) LogError("CB_SETCUEBANNER (new task category) failed");
+        if (!ComboBox_SetCueBannerText(project, L"Keines")) LogError("CB_SETCUEBANNER (new task project) failed");
         hasDue = ChildControls::Create(parent, WC_BUTTONW, L"Fällig am:", WS_TABSTOP | BS_AUTOCHECKBOX, hasDueId);
         due = ChildControls::Create(parent, DATETIMEPICK_CLASSW, L"", WS_TABSTOP | DTS_SHORTDATEFORMAT, firstId + 1);
         linkPage = ChildControls::Create(parent, WC_BUTTONW, L"Mit dieser Seite verknüpfen", WS_TABSTOP | BS_AUTOCHECKBOX, firstId + 2);
@@ -58,9 +58,9 @@ namespace xournal::app
         MoveWindow(text, left, y, width, height, TRUE);
         y += height + gap;
         int labelWidth = px(84), addWidth = px(84);
-        MoveWindow(categoryLabel, left, y, labelWidth, height, TRUE);
+        MoveWindow(projectLabel, left, y, labelWidth, height, TRUE);
         // A drop-down combo box's height includes its list (comctl32 sizes the closed box by its font).
-        MoveWindow(category, left + labelWidth, y, width - labelWidth, px(200), TRUE);
+        MoveWindow(project, left + labelWidth, y, width - labelWidth, px(200), TRUE);
         y += height + gap;
         MoveWindow(hasDue, left, y, labelWidth, height, TRUE);
         MoveWindow(due, left + labelWidth, y, width - labelWidth - addWidth - gap, height, TRUE);
@@ -72,7 +72,7 @@ namespace xournal::app
 
     void NewTaskForm::Show(bool shown)
     {
-        for (HWND control : { text, categoryLabel, category, hasDue, due, linkPage, addButton })
+        for (HWND control : { text, projectLabel, project, hasDue, due, linkPage, addButton })
         {
             ShowWindow(control, shown ? SW_SHOW : SW_HIDE);
         }
@@ -84,18 +84,18 @@ namespace xournal::app
         if (!enabled) Button_SetCheck(linkPage, BST_UNCHECKED);
     }
 
-    void NewTaskForm::SetCategories(std::vector<std::wstring> const& categories)
+    void NewTaskForm::SetProjects(std::vector<std::wstring> const& projects)
     {
-        if (categories == offered) return; // refilling would clear what is being typed
-        std::wstring typed = TextOf(category);
-        ComboBox_ResetContent(category);
-        for (auto const& name : categories)
+        if (projects == offered) return; // refilling would clear what is being typed
+        std::wstring typed = TextOf(project);
+        ComboBox_ResetContent(project);
+        for (auto const& name : projects)
         {
-            int index = ComboBox_AddString(category, name.c_str());
-            if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task categories)", E_FAIL);
+            int index = ComboBox_AddString(project, name.c_str());
+            if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task projects)", E_FAIL);
         }
-        offered = categories;
-        SetWindowTextW(category, typed.c_str());
+        offered = projects;
+        SetWindowTextW(project, typed.c_str());
     }
 
     void NewTaskForm::UpdateDueEnabled()
@@ -107,7 +107,7 @@ namespace xournal::app
     {
         Entry entry;
         entry.text = TextOf(text);
-        entry.category = TodoTxt::CategoryName(TextOf(category));
+        entry.project = TodoTxt::ProjectName(TextOf(project));
         if (Button_GetCheck(hasDue) == BST_CHECKED)
         {
             SYSTEMTIME chosen{};

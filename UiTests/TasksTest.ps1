@@ -1,7 +1,8 @@
-﻿# The Aufgaben tab in Windows Sandbox: the todo.txt shown (group Offen with its overdue count, open by due date), a new
-# task added with Enter, a typed category (+GET; then its own group) and an optional date ("Fällig am:" check box), a task completed with its check box (only its line changes,
-# the file keeps CRLF), a task's text edited in place (F2), a task edited with the dialog (context menu; a double-click
-# opens it too), a task deleted from the context menu.
+﻿# The Aufgaben tab in Windows Sandbox: the todo.txt shown (grouped by project: Ohne Projekt with its overdue count, open
+# by due date), a new task added with Enter, a typed project (+GET; then its own group) and an optional date ("Fällig am:"
+# check box), a task completed with its check box (only its line changes, the file keeps CRLF), a task's text edited in
+# place (F2), a task edited with the dialog (context menu: text and priority; a double-click opens it too), a task
+# deleted from the context menu, a linked page opened with a click on the Seite column.
 #   UiTests\Run-AppTest.ps1 -Test UiTests\TasksTest.ps1 -Extra D:\src\InkPages\.local-build\tools\uiaprobe.exe
 . C:\sbx\TestKit.ps1
 
@@ -37,7 +38,8 @@ function RightClickAt($class, $text) { $a = At $class $text; [Inj]::RightClickPi
 
 Invoke-Test {
     New-Item -ItemType Directory -Force C:\work | Out-Null
-    [IO.File]::WriteAllText('C:\work\todo.txt', "2026-11-15 Später fällig due:2099-01-02`r`n2026-11-15 Bald fällig due:2026-01-01`r`n2026-11-15 Ohne Datum`r`n")
+    Copy-Item C:\sbx\data\Schaltungen.xopp, C:\sbx\data\Schaltungen.pdf C:\work
+    [IO.File]::WriteAllText('C:\work\todo.txt', "2026-11-15 Später fällig due:2099-01-02`r`n2026-11-15 Bald fällig due:2026-01-01`r`n2026-11-15 Ohne Datum`r`n2026-11-15 Schaltung lesen doc:Schaltungen.xopp#p2`r`n")
     New-Item -ItemType Directory -Force "$out\config" | Out-Null
     Set-Content "$out\config\settings-native.json" '{"paneOpen":true,"paneTab":1,"projectFolder":"C:\\work"}'
     $env:XOURNAL_STUDIO_CONFIG_DIR = "$out\config"
@@ -47,14 +49,14 @@ Invoke-Test {
     Start-Sleep 2
     Shot '01-tasks'
     foreach ($title in 'Bald f', 'ter f', 'Ohne Datum') { At 'XournalStudioWindow' $title | Out-Null }
-    # The group (Offen (3, 1 überfällig)) as UI Automation reports it: logged (its name comes from comctl32).
-    foreach ($group in 'Offen (', 'berf') {
+    # The group (Ohne Projekt (4, 1 überfällig)) as UI Automation reports it: logged (its name comes from comctl32).
+    foreach ($group in 'Ohne Projekt (', 'berf') {
         $r = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $group
         "group '$group': $(if ($LASTEXITCODE -eq 0) { "at $r" } else { 'not reported' })"
     }
     & C:\sbx\data\uiaprobe.exe XournalStudioWindow | Out-File "$out\uia-tree.txt" -Encoding utf8
 
-    # 1. Enable the optional date with the "Fällig am:" check box (id 24) and type a category into its combo box (id 26).
+    # 1. Enable the optional date with the "Fällig am:" check box (id 24) and type a project into its combo box (id 26).
     function ById($id) {
         $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "$id")
         $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
@@ -105,20 +107,19 @@ Invoke-Test {
     WaitFor 'edit in place' { (Lines) -match "(?m)^\d{4}-\d\d-\d\d Blatt 4 abgeben \+ET due:$today\r$" }
     "after the edit in place: $(Lines)"
 
-    # 3. Edit a task (Bearbeiten: the title without its due: tag, the date in the picker): a new title (its +GET becomes
-    # the category) and a description of two lines, the date kept.
+    # 3. Edit a task (Bearbeiten: the text without its due: tag, the date in the picker): a new text (its +GET becomes
+    # the project) and priority B (the combo box after the text; a key selects its letter), the date kept.
     RightClickAt 'XournalStudioWindow' 'Bald f' | Out-Null
     ClickAt '#32768' 'Bearbeiten' | Out-Null
     Start-Sleep -Milliseconds 800
     Shot '04-edit-dialog'
     [System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 200
     [System.Windows.Forms.SendKeys]::SendWait('Bald erledigt {+}GET'); Start-Sleep -Milliseconds 300
-    # Title -> Kategorie -> Beschreibung (two lines; Enter makes a new line there, so Speichern is clicked).
-    [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}'); Start-Sleep -Milliseconds 200
-    [System.Windows.Forms.SendKeys]::SendWait('Zeile 1{ENTER}Zeile 2'); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 200
+    [System.Windows.Forms.SendKeys]::SendWait('b'); Start-Sleep -Milliseconds 300
     Shot '04a-edit-dialog-filled'
     ClickAt '#32770' 'Speichern' | Out-Null
-    WaitFor 'edit' { (Lines) -match '(?m)^2026-11-15 Bald erledigt \+GET due:2026-01-01 desc:Zeile%201%0AZeile%202\r$' }
+    WaitFor 'edit' { (Lines) -match '(?m)^\(B\) 2026-11-15 Bald erledigt \+GET due:2026-01-01\r$' }
     "after edit: $(Lines)"
 
     # 3b. A double-click on a row opens the same dialog (Abbrechen: nothing changes).
@@ -141,6 +142,17 @@ Invoke-Test {
     WaitFor 'delete' { (Lines) -notmatch 'Später fällig' }
     "after delete: $(Lines)"
     Shot '06-deleted'
+
+    # 5. A click on the Seite column ("S. 2") of a linked task opens its document at that page.
+    ClickAt 'XournalStudioWindow' 'S. 2' | Out-Null
+    $opened = $false
+    for ($i = 0; $i -lt 20 -and -not $opened; $i++) {
+        Start-Sleep -Milliseconds 500
+        $opened = (Get-Process XournalStudio).MainWindowTitle -match 'Schaltungen'
+    }
+    Shot '07-link-opened'
+    if (-not $opened) { throw "the linked document did not open (title: $((Get-Process XournalStudio).MainWindowTitle))" }
+    "link opened: $((Get-Process XournalStudio).MainWindowTitle)"
 
     Get-Content "$out\config\errors.log" -ErrorAction SilentlyContinue | ForEach-Object { "errors.log: $_" }
 }

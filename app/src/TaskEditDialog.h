@@ -1,9 +1,9 @@
 #pragma once
 
-// "Aufgabe bearbeiten": a modal dialog (a dialog resource, comctl32 controls) with the task's title, its category (a
-// combo box offering the categories already used; a new one may be typed), its description (several lines), its due
-// date ("Fällig am:" check box + date picker) and its page link (keep / remove, or link the page in view). It only
-// asks; TasksPane writes the line.
+// "Aufgabe bearbeiten": a modal dialog (a dialog resource, comctl32 controls) with todo.txt's fields of a task: its text
+// (the description without the first project, due: and doc:), its priority (Keine, A-Z), its project (a combo box
+// offering the projects already used; a new one may be typed), its due date ("Fällig am:" check box + date picker) and
+// its page link (keep / remove, or link the page in view). It only asks; TaskCommands writes the line.
 
 #include "xournal/model/TodoTxt.h"
 
@@ -17,15 +17,15 @@ namespace xournal::app::TaskEditDialog
 {
     struct Values
     {
-        std::wstring text;              // the title: the description without category, due:, doc: and desc:
-        std::wstring category;          // as typed (empty: none)
-        std::wstring details;           // the description, lines separated by LF
+        std::wstring text;              // the description without the first project, due: and doc:
+        std::optional<wchar_t> priority;
+        std::wstring project;           // as typed (empty: none)
         std::optional<Date> due;
         bool link = false;              // keep the link (or link the page in view when there is none)
     };
 
-    /// `categories`: offered in the combo box; `linkText`: what the task links to ("Blatt 3.xopp, Seite 2"), empty when
+    /// `projects`: offered in the combo box; `linkText`: what the task links to ("Blatt 3.xopp, Seite 2"), empty when
     /// it has no link; `canLink`: a page is in view that a task without link could get. Nothing when cancelled.
-    std::optional<Values> Show(HWND owner, Values const& values, std::vector<std::wstring> const& categories,
+    std::optional<Values> Show(HWND owner, Values const& values, std::vector<std::wstring> const& projects,
         std::wstring const& linkText, bool canLink);
 }

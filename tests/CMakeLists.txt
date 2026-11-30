@@ -24,6 +24,8 @@ add_executable(XournalTests
     RenderTilesTests.cpp
     DarkPdfTests.cpp
     ../app/src/DarkPdf.cpp
+    TaskRowsTests.cpp
+    ../app/src/TaskRows.cpp
 )
 target_compile_options(XournalTests PRIVATE ${XOURNAL_COMPILE_OPTIONS})
 target_compile_definitions(XournalTests PRIVATE XOURNAL_EXAMPLES_DIR=L"${CMAKE_SOURCE_DIR}/examples")

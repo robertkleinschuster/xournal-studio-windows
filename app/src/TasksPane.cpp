@@ -1,16 +1,12 @@
 #include "TasksPane.h"
 #include "DarkColors.h"
-#include "MainMenu.h"
 
 #include "ChildControls.h"
 #include "Dialogs.h"
-#include "Questions.h"
-#include "TaskEditDialog.h"
 
 #include "xournal/base/Error.h"
 #include "xournal/base/Log.h"
 #include "xournal/base/Text.h"
-#include "xournal/io/Files.h"
 
 #include <commctrl.h>
 #include <windowsx.h>
@@ -22,11 +18,11 @@ namespace xournal::app
     namespace
     {
         constexpr wchar_t ClassName[] = L"XournalStudioTasksPane";
-        enum ControlId : int { ListId = 10, ShowDoneId, CreateId, FormId = 20 }; // FormId: the new task's text box (UI tests find it by this id)
-        enum MenuId : UINT { MenuEdit = 1, MenuOpenLink, MenuDelete };
+        // FormId: the new task's text box (UI tests find it by this id); the form uses FormId .. FormId + 6.
+        enum ControlId : int { ListId = 10, ShowDoneId, CreateId, GroupId, GroupLabelId, FullViewId, FormId = 20 };
     }
 
-    TasksPane::TasksPane(HWND parent, Messages show) : messages(std::move(show))
+    TasksPane::TasksPane(HWND parent, Messages show) : commands(std::move(show))
     {
         HINSTANCE instance = GetModuleHandleW(nullptr);
         WNDCLASSEXW wc{ sizeof(wc) };
@@ -52,14 +48,24 @@ namespace xournal::app
         ChildControls::PendingPaneWindow pending(window);
         form = std::make_unique<NewTaskForm>(window, FormId);
         form->submitted = [this] { Add(); };
-        list = std::make_unique<TaskListView>(window, ListId);
-        list->toggled = [this](TaskRow const& row) { Toggle(row); };
-        list->renamed = [this](TaskRow const& row, std::wstring const& text) { Rename(row, text); };
-        list->editRequested = [this](TaskRow const& row) { Edit(row); };
-        list->menuRequested = [this](TaskRow const& row, POINT screen) { ShowMenu(row, screen); };
+        list = std::make_unique<TaskListView>(window, ListId, TaskListView::Columns::Compact);
+        list->toggled = [this](TaskRow const& row) { commands.Toggle(row); };
+        list->renamed = [this](TaskRow const& row, std::wstring const& text) { commands.Rename(row, text); };
+        list->editRequested = [this](TaskRow const& row) { commands.Edit(window, row); };
+        list->linkRequested = [this](TaskRow const& row) { commands.Open(row); };
+        list->menuRequested = [this](TaskRow const& row, POINT screen) { commands.ShowMenu(window, row, screen); };
+        groupLabel = ChildControls::Create(window, WC_STATICW, L"Gruppieren nach:", SS_CENTERIMAGE, GroupLabelId);
+        groupBox = ChildControls::Create(window, WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, GroupId);
+        for (auto const& choice : GroupingChoices)
+        {
+            if (ComboBox_AddString(groupBox, choice.text) < 0) ThrowHr("CB_ADDSTRING (task grouping)", E_FAIL);
+        }
         showDoneBox = ChildControls::Create(window, WC_BUTTONW, L"Erledigte anzeigen", WS_TABSTOP | BS_AUTOCHECKBOX, ShowDoneId);
+        fullViewButton = ChildControls::Create(window, WC_BUTTONW, L"Vollansicht öffnen", WS_TABSTOP | BS_PUSHBUTTON, FullViewId);
         noFile = ChildControls::Create(window, WC_STATICW, L"", SS_LEFT, 0);
         createButton = ChildControls::Create(window, WC_BUTTONW, L"todo.txt anlegen", WS_TABSTOP | BS_PUSHBUTTON, CreateId);
+        SetGrouping(grouping);
+        commands.AddChangedListener([this] { Reload(); });
         Reload();
         pending.Release();
     }
@@ -79,6 +85,7 @@ namespace xournal::app
         int dpi = static_cast<int>(GetDpiForWindow(window));
         auto px = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
         int margin = px(8), width = rc.right - 2 * margin, y = margin;
+        auto const* file = commands.File();
         if (!file || !file->Exists())
         {
             MoveWindow(noFile, margin, y, width, px(40), TRUE);
@@ -86,20 +93,15 @@ namespace xournal::app
             return;
         }
         y = form->Layout(margin, y, width, dpi);
-        // The list from edge to edge (as File Explorer's), "Erledigte anzeigen" below it.
-        int boxHeight = px(20), bottom = rc.bottom - margin - boxHeight;
-        list->Layout(0, y, rc.right, bottom - y - px(6), dpi);
-        MoveWindow(showDoneBox, margin, bottom, width, boxHeight, TRUE);
-    }
-
-    void TasksPane::SetFolder(std::optional<std::filesystem::path> const& folder)
-    {
-        file.reset();
-        if (folder)
-        {
-            file.emplace(*folder / L"todo.txt");
-        }
-        Reload();
+        // The list from edge to edge (as File Explorer's); below it Gruppieren nach, then Erledigte anzeigen and
+        // Vollansicht öffnen (Windows' sizes: 23 DIP controls, 7 DIP apart).
+        int height = px(23), gap = px(7), labelWidth = px(110), buttonWidth = px(130);
+        int doneRow = rc.bottom - margin - height, groupRow = doneRow - gap - height;
+        list->Layout(0, y, rc.right, groupRow - gap - y, dpi);
+        MoveWindow(groupLabel, margin, groupRow, labelWidth, height, TRUE);
+        MoveWindow(groupBox, margin + labelWidth, groupRow, width - labelWidth, px(200), TRUE);
+        MoveWindow(showDoneBox, margin, doneRow, width - buttonWidth - gap, height, TRUE);
+        MoveWindow(fullViewButton, margin + width - buttonWidth, doneRow, buttonWidth, height, TRUE);
     }
 
     void TasksPane::SetShowsDone(bool value)
@@ -109,187 +111,48 @@ namespace xournal::app
         Reload();
     }
 
+    void TasksPane::SetGrouping(TaskGrouping value)
+    {
+        grouping = value;
+        for (int i = 0; i < static_cast<int>(std::size(GroupingChoices)); ++i)
+        {
+            if (GroupingChoices[i].grouping == value && ComboBox_SetCurSel(groupBox, i) == CB_ERR)
+                ThrowHr("CB_SETCURSEL (task grouping)", E_FAIL);
+        }
+        Reload();
+    }
+
     void TasksPane::Reload()
     {
+        auto const* file = commands.File();
         bool exists = false;
-        TaskRows rows;
         try
         {
             exists = file && file->Exists();
-            if (exists)
-            {
-                rows = TaskRows::From(file->ReadLines(), file->Path(), showDone);
-            }
         }
         catch (...)
         {
-            LogException(std::format("tasks: read {}", file ? ToUtf8(file->Path().native()) : ""));
-            messages(L"todo.txt konnte nicht gelesen werden (Einzelheiten in errors.log).", MessageKind::Error);
+            LogException("tasks: does todo.txt exist");
         }
+        TaskRows rows = commands.Read(showDone);
         form->Show(exists);
-        ShowWindow(list->Window(), exists ? SW_SHOW : SW_HIDE);
-        ShowWindow(showDoneBox, exists ? SW_SHOW : SW_HIDE);
+        for (HWND control : { list->Window(), showDoneBox, groupLabel, groupBox, fullViewButton })
+            ShowWindow(control, exists ? SW_SHOW : SW_HIDE);
         ShowWindow(noFile, exists ? SW_HIDE : SW_SHOW);
         ShowWindow(createButton, !exists && file ? SW_SHOW : SW_HIDE);
         SetWindowTextW(noFile, file ? L"Im Projektordner gibt es keine todo.txt." : L"Kein Ordner geöffnet (Datei → Ordner öffnen).");
-        form->EnableLink(currentPage && currentPage().first.has_value());
-        form->SetCategories(rows.categories);
-        categories = rows.categories;
-        list->Show(rows);
+        form->EnableLink(commands.currentPage && commands.currentPage().first.has_value());
+        form->SetProjects(rows.projects);
+        list->Show(rows, grouping);
         Layout();
-    }
-
-    bool TasksPane::Change(char const* what, std::function<bool(tasks::TaskFile&)> const& change)
-    {
-        if (!file)
-        {
-            return false;
-        }
-        if (refusedWhileSyncing && refusedWhileSyncing())
-        {
-            Reload(); // e.g. the check box back to what the file says
-            return false;
-        }
-        bool written = false;
-        try
-        {
-            written = change(*file);
-            if (!written)
-            {
-                messages(L"Die Aufgabe wurde inzwischen geändert (andere App oder Synchronisierung); die Liste ist neu geladen.",
-                    MessageKind::Warning);
-            }
-        }
-        catch (...)
-        {
-            LogException(std::format("tasks: {} in {}", what, ToUtf8(file->Path().native())));
-            messages(L"todo.txt konnte nicht geschrieben werden (Einzelheiten in errors.log).", MessageKind::Error);
-        }
-        Reload();
-        return written;
     }
 
     void TasksPane::Add()
     {
-        NewTaskForm::Entry entry = form->Read();
-        if (!file || Trim(entry.text).empty())
-        {
-            return;
-        }
-        std::wstring text(Trim(entry.text));
-        if (entry.category) text = TodoTxt::SetCategory(text, entry.category);
-        TodoTask task = TodoTxt::Create(text, Today(), entry.due);
-        if (entry.linkPage && currentPage)
-        {
-            auto [document, page] = currentPage();
-            if (document)
-            {
-                task.description = TodoTxt::SetTag(task.description, L"doc", TodoTxt::DocumentLink(file->Path(), *document, page));
-            }
-        }
-        std::wstring line = task.ToString();
-        if (Change("add task", [&](tasks::TaskFile& f) { f.Append(line); return true; }))
+        if (commands.Add(form->Read()))
         {
             form->Clear(); // otherwise what was typed stays
         }
-    }
-
-    void TasksPane::Toggle(TaskRow const& row)
-    {
-        TodoTask changed = row.task.done ? row.task.Reopen() : row.task.Complete(Today());
-        Change("complete task", [&](tasks::TaskFile& f) { return f.Replace(row.line, changed.ToString()); });
-    }
-
-    // The title as written (with further +projects, @contexts and other tags) without the category, due:, doc: and
-    // desc:, which the dialog shows as the category, a date, a link and the description.
-    void TasksPane::Edit(TaskRow const& row)
-    {
-        auto [document, page] = currentPage ? currentPage() : std::pair<std::optional<std::filesystem::path>, int>();
-        auto values = TaskEditDialog::Show(window,
-            { TodoTxt::TitleText(row.task), row.category.value_or(L""), row.details, row.task.Due(), row.link.has_value() },
-            categories, row.linkText, document.has_value());
-        if (!values)
-        {
-            return;
-        }
-        // The category replaces the title's first +tag or is added after it; with none chosen the title stays as typed.
-        std::wstring description = values->text;
-        if (auto category = TodoTxt::CategoryName(values->category))
-        {
-            description = TodoTxt::SetCategory(description, category);
-        }
-        if (values->due)
-        {
-            description = TodoTxt::SetTag(description, L"due", TodoTxt::FormatDate(*values->due));
-        }
-        if (values->link)
-        {
-            auto doc = row.task.Tag(L"doc");
-            std::optional<std::wstring> link = doc ? doc
-                : document ? std::optional(TodoTxt::DocumentLink(file->Path(), *document, page)) : std::nullopt;
-            if (link) description = TodoTxt::SetTag(description, L"doc", *link);
-        }
-        description = TodoTxt::SetDetails(description, values->details);
-        TodoTask changed = row.task;
-        changed.description = description;
-        Change("edit task", [&](tasks::TaskFile& f) { return f.Replace(row.line, changed.ToString()); });
-    }
-
-    // The text edited in place (TodoTxt::EditText): the priority read back, due: and doc: kept as they were.
-    void TasksPane::Rename(TaskRow const& row, std::wstring const& text)
-    {
-        std::wstring typed(Trim(text));
-        if (typed.empty() || typed == TodoTxt::EditText(row.task)) return;
-        TodoTask changed = TodoTxt::WithEditText(row.task, typed);
-        Change("edit task in place", [&](tasks::TaskFile& f) { return f.Replace(row.line, changed.ToString()); });
-    }
-
-    void TasksPane::Open(TaskRow const& row)
-    {
-        if (row.link && openRequested)
-        {
-            openRequested(row.link->first, row.link->second);
-        }
-    }
-
-    void TasksPane::ShowMenu(TaskRow const& row, POINT screen)
-    {
-        HMENU menu = CreatePopupMenu();
-        if (!menu)
-        {
-            ThrowLastError("CreatePopupMenu");
-        }
-        AppendMenuW(menu, MF_STRING, MenuEdit, L"&Bearbeiten…");
-        AppendMenuW(menu, MF_STRING | (row.link ? MF_ENABLED : MF_GRAYED), MenuOpenLink, L"Verknüpfte Seite ö&ffnen");
-        AppendMenuW(menu, MF_STRING, MenuDelete, L"&Löschen");
-        UINT chosen = TrackContextMenu(menu, window, screen);
-        DestroyMenu(menu);
-        TaskRow target = row; // the menu ran a message loop: the list may have been refilled meanwhile
-        if (chosen == MenuEdit)
-        {
-            Edit(target);
-        }
-        else if (chosen == MenuOpenLink)
-        {
-            Open(target);
-        }
-        else if (chosen == MenuDelete && Questions::Confirm(window, L"Aufgabe löschen?",
-            std::format(L"„{}“ wird aus der todo.txt entfernt.", target.title), L"Löschen"))
-        {
-            Change("delete task", [&](tasks::TaskFile& f) { return f.Remove(target.line); });
-        }
-    }
-
-    void TasksPane::CreateTaskFile()
-    {
-        Change("create todo.txt", [](tasks::TaskFile& f)
-        {
-            if (!f.Exists()) // another app made one meanwhile: shown, never overwritten
-            {
-                io::Files::WriteReplacing(f.Path(), {});
-            }
-            return true;
-        });
     }
 
     LRESULT TasksPane::Handle(UINT message, WPARAM wp, LPARAM lp)
@@ -298,7 +161,7 @@ namespace xournal::app
         {
         case WM_DPICHANGED_AFTERPARENT:
             form->UpdateFonts();
-            for (HWND control : { showDoneBox, noFile, createButton, list->Window() })
+            for (HWND control : { showDoneBox, noFile, createButton, groupLabel, groupBox, fullViewButton, list->Window() })
                 ChildControls::UseMessageFont(control);
             Layout();
             return 0;
@@ -307,16 +170,30 @@ namespace xournal::app
             return 0;
         case WM_COMMAND:
             if (form->OnCommand(LOWORD(wp))) return 0;
-            if (LOWORD(wp) == CreateId)
+            switch (LOWORD(wp))
             {
-                CreateTaskFile();
+            case CreateId:
+                commands.CreateTaskFile();
                 return 0;
-            }
-            if (LOWORD(wp) == ShowDoneId)
-            {
+            case FullViewId:
+                if (fullViewRequested) fullViewRequested();
+                return 0;
+            case ShowDoneId:
                 showDone = Button_GetCheck(showDoneBox) == BST_CHECKED;
                 Reload();
                 if (showsDoneChanged) showsDoneChanged(showDone);
+                return 0;
+            case GroupId:
+                if (HIWORD(wp) == CBN_SELCHANGE)
+                {
+                    int chosen = ComboBox_GetCurSel(groupBox);
+                    if (chosen >= 0 && chosen < static_cast<int>(std::size(GroupingChoices)))
+                    {
+                        grouping = GroupingChoices[chosen].grouping;
+                        Reload();
+                        if (groupingChanged) groupingChanged(grouping);
+                    }
+                }
                 return 0;
             }
             break;

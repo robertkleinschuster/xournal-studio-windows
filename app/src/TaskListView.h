@@ -1,13 +1,15 @@
 #pragma once
 
-// The Aufgaben tab's list: a comctl32 ListView in report view as File Explorer shows lists (Explorer theme, column
-// headers "Aufgabe" / "Fällig", check boxes = done, full-row selection) with group view: one group per category (in
-// the order of TaskRows::categories), then Ohne Kategorie (Offen when no task has a category), then Erledigt - each
-// header with its count and how many are overdue. The title shows the task's priority as todo.txt writes it ("(A) ...")
-// and its linked page; the due column "heute 10:00", "morgen", "Mo 24.11." (overdue red, today/tomorrow in the accent color,
-// done tasks gray); the info tip has it all, the description too. F2 or a click on the selected row edits the text in place, a double-click
-// asks to edit the whole task. The check box, the in-place edit, a double-click and the context menu are reported with
-// the row; the list never changes the file.
+// A list of todo.txt tasks: a comctl32 ListView in report view as File Explorer shows lists (Explorer theme, column
+// headers, check boxes = done, full-row selection) with group view: TaskRows::Groups under the chosen grouping, each
+// header with its count and how many are overdue. Two sets of columns:
+// - Compact (the Aufgaben side pane): Aufgabe, Seite, Fällig.
+// - Full (the todo.txt tab): Aufgabe, Priorität, Projekte, Kontexte, Seite, Fällig, Erstellt, Erledigt.
+// The title shows the task's priority as todo.txt writes it ("(A) ..."); the Seite column the linked page ("S. 3") in
+// the link color - a click or tap on it opens the page; the due column "heute 10:00", "morgen", "Mo 24.11." (overdue
+// red, today/tomorrow in the accent color, done tasks gray); the info tip has it all. F2 or a click on the selected row
+// edits the text in place, a double-click asks to edit the whole task. The check box, the in-place edit, a double-click,
+// a click on the link and the context menu are reported with the row; the list never changes the file.
 
 #include "TaskRows.h"
 
@@ -16,18 +18,21 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace xournal::app
 {
     class TaskListView
     {
     public:
-        TaskListView(HWND parent, int id);
+        enum class Columns { Compact, Full };
+
+        TaskListView(HWND parent, int id, Columns columns);
         TaskListView(TaskListView const&) = delete;
         TaskListView& operator=(TaskListView const&) = delete;
 
         HWND Window() const { return list; }
-        void Show(TaskRows const& rows);
+        void Show(TaskRows const& rows, TaskGrouping grouping);
         void Layout(int left, int top, int width, int height, int dpi);
 
         /// The parent forwards the list's WM_NOTIFY here.
@@ -39,18 +44,22 @@ namespace xournal::app
         std::function<void(TaskRow const&, std::wstring const& text)> renamed;
         /// A double-click on the row: edit the whole task (reported after the list's notification, like toggled).
         std::function<void(TaskRow const&)> editRequested;
+        /// A click or tap on the Seite column of a linked task (reported after the list's notification).
+        std::function<void(TaskRow const&)> linkRequested;
         std::function<void(TaskRow const&, POINT screen)> menuRequested;
 
     private:
+        enum class Column { Title, Priority, Projects, Contexts, Page, Due, Created, Completed };
+
         TaskRow const* RowOfItem(int item) const;
-        int GroupOf(TaskRow const& row) const;
+        std::wstring CellText(TaskRow const& row, Column column) const;
         LRESULT OnCustomDraw(NMLVCUSTOMDRAW& draw);
         void FitColumns();
 
         HWND list = nullptr;
+        std::vector<Column> columns;
         std::vector<TaskRow> rows;
-        std::vector<std::wstring> categories;
-        int dueWidth = 0;
+        bool fitted = false;
         UINT columnsDpi = 0;
         bool filling = false; // the check boxes change while the list is filled: not the user's
     };
