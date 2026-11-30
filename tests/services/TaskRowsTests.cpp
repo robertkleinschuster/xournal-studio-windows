@@ -57,11 +57,11 @@ namespace xournal::tests
         EXPECT_EQ((std::vector<std::wstring>{ L"GET", L"Mathe" }), rows.projects);
         EXPECT_EQ((std::vector<std::wstring>{ L"home", L"phone", L"uni" }), rows.contexts);
         // Open tasks by due date (none last); the first project only is left out of the title.
-        EXPECT_EQ((std::vector<std::wstring>{ L"+GET: HÜ +Mathe @home", L"+Mathe: Blatt 3 @uni", L"Ohne Projekt: Später Anrufen @phone",
+        EXPECT_EQ((std::vector<std::wstring>{ L"GET: HÜ +Mathe @home", L"Mathe: Blatt 3 @uni", L"Ohne Projekt: Später Anrufen @phone",
             L"Erledigt: Fertig" }), Summary(rows, TaskGrouping::Project));
-        EXPECT_EQ((std::vector<std::wstring>{ L"@home: HÜ +Mathe @home", L"@phone: Anrufen @phone", L"@uni: Blatt 3 @uni",
+        EXPECT_EQ((std::vector<std::wstring>{ L"home: HÜ +Mathe @home", L"phone: Anrufen @phone", L"uni: Blatt 3 @uni",
             L"Ohne Kontext: Später", L"Erledigt: Fertig" }), Summary(rows, TaskGrouping::Context));
-        EXPECT_EQ((std::vector<std::wstring>{ L"(A): Anrufen @phone", L"(B): Blatt 3 @uni", L"Ohne Priorität: HÜ +Mathe @home Später",
+        EXPECT_EQ((std::vector<std::wstring>{ L"Priorität A: Anrufen @phone", L"Priorität B: Blatt 3 @uni", L"Ohne Priorität: HÜ +Mathe @home Später",
             L"Erledigt: Fertig" }), Summary(rows, TaskGrouping::Priority));
         EXPECT_EQ((std::vector<std::wstring>{ L"Überfällig: HÜ +Mathe @home", L"Morgen: Blatt 3 @uni", L"Später: Später",
             L"Ohne Fälligkeit: Anrufen @phone", L"Erledigt: Fertig" }), Summary(rows, TaskGrouping::Due));
@@ -103,9 +103,9 @@ namespace xournal::tests
         };
         // A project filter takes every task that has it (not only as its first), done ones too.
         EXPECT_EQ((std::vector<std::wstring>{ L"HÜ +Mathe @home", L"Blatt 3 @uni", L"Fertig" }),
-            titles(rows.Filtered({ TaskGrouping::Project, L"+Mathe" })));
+            titles(rows.Filtered({ TaskGrouping::Project, L"Mathe" })));
         EXPECT_EQ((std::vector<std::wstring>{ L"Anrufen @phone" }), titles(rows.Filtered({ TaskGrouping::Project, L"Ohne Projekt" })));
-        EXPECT_EQ((std::vector<std::wstring>{ L"Blatt 3 @uni" }), titles(rows.Filtered({ TaskGrouping::Priority, L"(B)" })));
+        EXPECT_EQ((std::vector<std::wstring>{ L"Blatt 3 @uni" }), titles(rows.Filtered({ TaskGrouping::Priority, L"Priorität B" })));
         EXPECT_EQ((std::vector<std::wstring>{ L"HÜ +Mathe @home" }), titles(rows.Filtered({ TaskGrouping::Due, L"Überfällig" })));
         // Sorting: empty values last in both directions, done tasks after the open ones.
         EXPECT_EQ((std::vector<std::wstring>{ L"Anrufen @phone", L"Blatt 3 @uni", L"HÜ +Mathe @home", L"Fertig" }),
@@ -121,12 +121,12 @@ namespace xournal::tests
             auto found = std::ranges::find(counts, f, &std::pair<TaskFilter, size_t>::first);
             return found == counts.end() ? 0 : found->second;
         };
-        EXPECT_EQ(2u, count({ TaskGrouping::Project, L"+Mathe" }));
-        EXPECT_EQ(1u, count({ TaskGrouping::Project, L"+GET" }));
+        EXPECT_EQ(2u, count({ TaskGrouping::Project, L"Mathe" }));
+        EXPECT_EQ(1u, count({ TaskGrouping::Project, L"GET" }));
         EXPECT_EQ(1u, count({ TaskGrouping::Project, L"Ohne Projekt" }));
-        EXPECT_EQ(1u, count({ TaskGrouping::Context, L"@phone" }));
+        EXPECT_EQ(1u, count({ TaskGrouping::Context, L"phone" }));
         EXPECT_EQ(1u, count({ TaskGrouping::Due, L"Morgen" }));
-        EXPECT_EQ(0u, count({ TaskGrouping::Priority, L"(C)" }));
+        EXPECT_EQ(0u, count({ TaskGrouping::Priority, L"Priorität C" }));
     }
 
     // A due date before Windows' first year (1601) is valid todo.txt: shown as written, overdue - the list stays.

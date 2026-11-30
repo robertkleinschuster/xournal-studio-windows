@@ -1,7 +1,7 @@
 # The todo.txt tab (the full view of todo.txt) in Windows Sandbox: opened with a double-click on todo.txt in the explorer,
 # its filter tree (a project filters the list, Alle Aufgaben shows all again), sorting by a column header (twice: the
 # other way round), Bearbeiten saved unchanged (two projects stay), Entf deleting the selected task, Erledigte
-# archivieren (done tasks moved to done.txt), a linked page opened from its Seite column (the
+# archivieren (done tasks moved to done.txt), a linked page opened from its Dokument column (the
 # document comes into view), and the tab opened from the Aufgaben pane and closed with Strg+W.
 #   UiTests\Run-AppTest.ps1 -Test UiTests\TodoViewTest.ps1 -Extra D:\src\InkPages\.local-build\tools\uiaprobe.exe
 . C:\sbx\TestKit.ps1
@@ -33,6 +33,15 @@ function At($class, $text) {
     }
     Shot ("missing-" + ($text -replace '[^A-Za-z0-9]', '_')) | Out-Null
     throw "'$text' not found in a $class window"
+}
+function DocumentCellClick($document) {
+    # The Dokument cell of a linked task: its text (the document's name) on the screen and exactly (the explorer and
+    # the filter tree name the document too, with more around it; the hidden side pane's list is not on the screen).
+    $cell = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $document --exact --visible
+    if ($LASTEXITCODE -ne 0) { Shot 'missing-document-cell' | Out-Null; throw "no visible cell '$document'" }
+    $p = "$cell".Trim() -split ' '
+    [Inj]::ClickPixel([int]$p[0], [int]$p[1]); Start-Sleep -Milliseconds 700
+    "click the Dokument cell $document"
 }
 function ClickAt($class, $text) { $a = At $class $text; [Inj]::ClickPixel($a[0], $a[1]); Start-Sleep -Milliseconds 700; "click $text" }
 function Title { (Get-Process XournalStudio).MainWindowTitle }
@@ -67,12 +76,12 @@ Invoke-Test {
     Start-Sleep -Milliseconds 500
     Shot '01-todo-tab'
     & C:\sbx\data\uiaprobe.exe XournalStudioWindow | Out-File "$out\uia-tree.txt" -Encoding utf8
-    foreach ($title in 'Blatt 3', 'Altklausur', 'Schaltung lesen', 'Alle Aufgaben (4)', '+Mathe (2)', '+GET (3)', '@home (1)') {
+    foreach ($title in 'Blatt 3', 'Altklausur', 'Schaltung lesen', 'Alle Aufgaben (4)', 'Mathe (2)', 'GET (3)', 'home (1)') {
         At 'XournalStudioWindow' $title | Out-Null
     }
 
     # 2. The filter: +Mathe shows only its tasks (HUE has it as its second project); Alle Aufgaben all again.
-    ClickAt 'XournalStudioWindow' '+Mathe (2)' | Out-Null
+    ClickAt 'XournalStudioWindow' 'Mathe (2)' | Out-Null
     Start-Sleep -Milliseconds 500
     Shot '02-filter-mathe'
     if (Probe 'Altklausur') { throw 'the +Mathe filter still shows Altklausur' }
@@ -133,8 +142,8 @@ Invoke-Test {
     "todo.txt after archiving: $(Lines)"
     "done.txt: $(Lines 'C:\work\done.txt')"
 
-    # 5. The Seite column of a linked task opens its document: the documents come into view.
-    ClickAt 'XournalStudioWindow' 'S. 2' | Out-Null
+    # 5. The Dokument column of a linked task opens its document: the documents come into view.
+    DocumentCellClick 'Schaltungen' | Out-Null
     WaitTitle 'Schaltungen'
     Shot '05-link-opened'
 

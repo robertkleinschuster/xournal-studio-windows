@@ -20,7 +20,7 @@ namespace xournal::app
     {
         constexpr wchar_t ClassName[] = L"XournalStudioTodoView";
         // Ids of their own (the Aufgaben pane uses 10..26; UI Automation and the UI tests tell them apart by them):
-        // ListId 41 = the task list; FormId: the new task's text box, the form uses FormId .. FormId + 6.
+        // ListId 41 = the task list; FormId: the new task's text box, the form uses FormId .. FormId + 8.
         enum ControlId : int { TreeId = 40, ListId, GroupId, GroupLabelId, ShowDoneId, ArchiveId, FormId = 50 };
     }
 
@@ -162,7 +162,7 @@ namespace xournal::app
             ShowWindow(control, exists ? SW_SHOW : SW_HIDE);
         ShowWindow(noFile, exists ? SW_HIDE : SW_SHOW);
         form->EnableLink(commands.currentPage && commands.currentPage().first.has_value());
-        form->SetProjects(rows.projects);
+        form->SetOffered(rows.projects, rows.contexts);
         filter->Show(rows);
         list->Show(rows.Filtered(filter->Selected()), grouping);
         Layout();

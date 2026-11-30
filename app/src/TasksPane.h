@@ -1,7 +1,7 @@
 #pragma once
 
 // The Aufgaben tab (the compact view of todo.txt; the todo.txt tab is the full one): a NewTaskForm above a compact
-// TaskListView, below it "Gruppieren nach" (Projekt, Kontext, Priorität, Fälligkeit, Keine - todo.txt's axes),
+// TaskListView, below it "Gruppieren nach" (Projekt, Kontext, Priorität, Fälligkeit, Dokument, Keine),
 // "Erledigte anzeigen" and "Vollansicht öffnen". The changes are TaskCommands' (owned here, shared with the todo.txt tab);
 // the pane shows the file again after each of them. While the todo.txt tab is in view the pane says so instead of
 // showing the same list a second time.
@@ -72,5 +72,6 @@ namespace xournal::app
     };
     inline constexpr GroupingChoice GroupingChoices[] = { { tasks::TaskGrouping::Project, L"Projekt" },
         { tasks::TaskGrouping::Context, L"Kontext" }, { tasks::TaskGrouping::Priority, L"Priorität" }, { tasks::TaskGrouping::Due, L"Fälligkeit" },
+        { tasks::TaskGrouping::Document, L"Dokument" },
         { tasks::TaskGrouping::None, L"Keine" } };
 }

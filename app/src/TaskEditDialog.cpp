@@ -19,7 +19,7 @@ namespace xournal::app::TaskEditDialog
         struct State
         {
             Values values;
-            std::vector<std::wstring> projects;
+            std::vector<std::wstring> projects, contexts;
             std::wstring linkText;
             bool canLink = false;
         };
@@ -49,14 +49,19 @@ namespace xournal::app::TaskEditDialog
             if (ComboBox_SetCurSel(priority, state.values.priority ? *state.values.priority - L'A' + 1 : 0) == CB_ERR)
                 ThrowHr("CB_SETCURSEL (task priority)", E_FAIL);
 
-            HWND project = GetDlgItem(dialog, IDC_TASK_PROJECT);
-            for (auto const& name : state.projects)
+            auto fill = [&](int id, std::vector<std::wstring> const& names, std::wstring const& value, wchar_t const* none)
             {
-                int index = ComboBox_AddString(project, name.c_str());
-                if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task edit projects)", E_FAIL);
-            }
-            if (!ComboBox_SetCueBannerText(project, L"Keines")) LogError("CB_SETCUEBANNER (task edit project) failed");
-            if (!SetWindowTextW(project, state.values.project.c_str())) ThrowLastError("SetWindowText (task edit project)");
+                HWND box = GetDlgItem(dialog, id);
+                for (auto const& name : names)
+                {
+                    int index = ComboBox_AddString(box, name.c_str());
+                    if (index == CB_ERR || index == CB_ERRSPACE) ThrowHr("CB_ADDSTRING (task edit names)", E_FAIL);
+                }
+                if (!ComboBox_SetCueBannerText(box, none)) LogError("CB_SETCUEBANNER (task edit) failed");
+                if (!SetWindowTextW(box, value.c_str())) ThrowLastError("SetWindowText (task edit combo box)");
+            };
+            fill(IDC_TASK_PROJECT, state.projects, state.values.project, L"Keines");
+            fill(IDC_TASK_CONTEXT, state.contexts, state.values.context, L"Keiner");
 
             // Without a date the picker shows today, disabled; the check box enables it.
             HWND due = GetDlgItem(dialog, IDC_TASK_DUE);
@@ -106,6 +111,7 @@ namespace xournal::app::TaskEditDialog
             values.text = std::wstring(Trim(typed));
             values.priority = priority > 0 ? std::optional(static_cast<wchar_t>(L'A' + priority - 1)) : std::nullopt;
             values.project = TextOf(GetDlgItem(dialog, IDC_TASK_PROJECT));
+            values.context = TextOf(GetDlgItem(dialog, IDC_TASK_CONTEXT));
             values.due = date;
             values.link = Button_GetCheck(GetDlgItem(dialog, IDC_TASK_LINK)) == BST_CHECKED;
             return true;
@@ -156,9 +162,9 @@ namespace xournal::app::TaskEditDialog
     }
 
     std::optional<Values> Show(HWND owner, Values const& values, std::vector<std::wstring> const& projects,
-        std::wstring const& linkText, bool canLink)
+        std::vector<std::wstring> const& contexts, std::wstring const& linkText, bool canLink)
     {
-        State state{ values, projects, linkText, canLink };
+        State state{ values, projects, contexts, linkText, canLink };
         INT_PTR result = DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_TASK_EDIT), owner, Proc,
             reinterpret_cast<LPARAM>(&state));
         if (result <= 0)

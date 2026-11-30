@@ -18,7 +18,7 @@ namespace xournal::app
     namespace
     {
         constexpr wchar_t ClassName[] = L"XournalStudioTasksPane";
-        // FormId: the new task's text box (UI tests find it by this id); the form uses FormId .. FormId + 6.
+        // FormId: the new task's text box (UI tests find it by this id); the form uses FormId .. FormId + 8.
         enum ControlId : int { ListId = 10, ShowDoneId, CreateId, GroupId, GroupLabelId, FullViewId, FormId = 20 };
     }
 
@@ -151,7 +151,7 @@ namespace xournal::app
         SetWindowTextW(noFile, exists ? L"Die Aufgaben sind im Tab „todo.txt“ geöffnet."
             : file ? L"Im Projektordner gibt es keine todo.txt." : L"Kein Ordner geöffnet (Datei → Ordner öffnen).");
         form->EnableLink(commands.currentPage && commands.currentPage().first.has_value());
-        form->SetProjects(rows.projects);
+        form->SetOffered(rows.projects, rows.contexts);
         list->Show(rows, grouping);
         Layout();
     }

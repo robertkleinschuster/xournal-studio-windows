@@ -225,6 +225,66 @@ namespace xournal
             }
             return names;
         }
+
+        // What the app shows apart from a task's words: +projects, @contexts and key:value tags (times and links read as
+        // text and stay words, as in Title).
+        bool IsWordsMarkup(std::wstring_view token)
+        {
+            if (token.size() > 1 && (token[0] == L'+' || token[0] == L'@')) return true;
+            auto tag = AsTag(token);
+            return tag && !ReadsAsText(*tag);
+        }
+
+        // The first `mark`ed word `from` replaced by `to` where it stands, removed (`to` none) or `to` added at the end
+        // (`from` not there); a `to` already there is kept once. Nothing changes when `from` == `to`.
+        std::wstring ReplaceMarked(std::wstring_view description, wchar_t mark, std::optional<std::wstring> const& from,
+            std::optional<std::wstring> const& to)
+        {
+            if (from == to) return std::wstring(description);
+            auto find = [&](std::wstring const& name) -> std::optional<Token>
+            {
+                for (auto const& token : Tokens(description))
+                {
+                    if (token.text.size() == name.size() + 1 && token.text[0] == mark && token.text.substr(1) == name) return token;
+                }
+                return std::nullopt;
+            };
+            auto old = from ? find(*from) : std::nullopt;
+            bool present = to && find(*to);
+            if (old)
+            {
+                std::wstring replaced(description.substr(0, old->start));
+                if (to && !present) replaced += mark + *to;
+                replaced += description.substr(old->start + old->text.size());
+                return Collapse(replaced);
+            }
+            if (!to || present) return std::wstring(description);
+            // Added after the words and the other projects/contexts, before the key:value tags (as people write them).
+            for (auto const& token : Tokens(description))
+            {
+                auto tag = AsTag(token.text);
+                if (tag && !ReadsAsText(*tag))
+                {
+                    return Collapse(std::wstring(description.substr(0, token.start)) + mark + *to + L" " +
+                        std::wstring(description.substr(token.start)));
+                }
+            }
+            return std::wstring(Trim(std::wstring(description) + L" " + mark + *to));
+        }
+
+        // A typed name as a +project / @context can hold it: trimmed, without leading marks, whitespace runs as '-'.
+        std::optional<std::wstring> MarkedName(std::wstring_view typed, wchar_t mark)
+        {
+            std::wstring_view rest = Trim(typed);
+            while (!rest.empty() && rest[0] == mark) rest = Trim(rest.substr(1));
+            std::wstring name;
+            for (auto const& token : Tokens(rest))
+            {
+                if (!name.empty()) name += L'-';
+                name += token.text;
+            }
+            return name.empty() ? std::nullopt : std::optional(name);
+        }
     }
 
     std::optional<std::wstring> TodoTask::Project() const
@@ -428,82 +488,17 @@ namespace xournal
         std::wstring ReplaceProject(std::wstring_view description, std::optional<std::wstring> const& from,
             std::optional<std::wstring> const& to)
         {
-            if (from == to) return std::wstring(description);
-            auto find = [&](std::wstring const& name) -> std::optional<Token>
-            {
-                for (auto const& token : Tokens(description))
-                {
-                    if (token.text.size() == name.size() + 1 && token.text[0] == L'+' && token.text.substr(1) == name) return token;
-                }
-                return std::nullopt;
-            };
-            auto old = from ? find(*from) : std::nullopt;
-            bool present = to && find(*to);
-            if (old)
-            {
-                std::wstring replaced(description.substr(0, old->start));
-                if (to && !present) replaced += L"+" + *to;
-                replaced += description.substr(old->start + old->text.size());
-                return Collapse(replaced);
-            }
-            if (!to || present) return std::wstring(description);
-            return std::wstring(Trim(std::wstring(description) + L" +" + *to));
+            return ReplaceMarked(description, L'+', from, to);
         }
 
-        std::wstring PutProjectBack(std::wstring_view original, std::wstring_view edited,
-            std::optional<std::wstring> const& project)
+        std::wstring ReplaceContext(std::wstring_view description, std::optional<std::wstring> const& from,
+            std::optional<std::wstring> const& to)
         {
-            std::wstring_view text = Trim(edited);
-            if (!project) return std::wstring(text);
-            std::wstring word = L"+" + *project;
-            auto words = Tokens(text);
-            for (auto const& token : words)
-            {
-                if (token.text == word) return std::wstring(text);
-            }
-            auto all = Tokens(original);
-            auto at = std::find_if(all.begin(), all.end(), [](Token const& t) { return IsProject(t.text); });
-            auto insert = [&](size_t position, bool before)
-            {
-                std::wstring result(text.substr(0, position));
-                result += before ? word + L" " : L" " + word;
-                result += text.substr(position);
-                return std::wstring(Trim(result));
-            };
-            if (at == all.end()) return insert(text.size(), false);
-            size_t ahead = static_cast<size_t>(at - all.begin()), behind = static_cast<size_t>(all.end() - at - 1);
-            auto same = [&](size_t from, size_t to, size_t count)
-            {
-                for (size_t i = 0; i < count; ++i)
-                {
-                    if (all[from + i].text != words[to + i].text) return false;
-                }
-                return true;
-            };
-            if (ahead > 0 && words.size() >= ahead && same(0, 0, ahead))
-            {
-                auto const& last = words[ahead - 1];
-                return insert(last.start + last.text.size(), false);
-            }
-            if (behind > 0 && words.size() >= behind && same(ahead + 1, words.size() - behind, behind))
-            {
-                return insert(words[words.size() - behind].start, true);
-            }
-            return ahead == 0 ? insert(0, true) : insert(text.size(), false);
+            return ReplaceMarked(description, L'@', from, to);
         }
 
-        std::optional<std::wstring> ProjectName(std::wstring_view typed)
-        {
-            std::wstring_view rest = Trim(typed);
-            while (!rest.empty() && rest[0] == L'+') rest = Trim(rest.substr(1));
-            std::wstring name;
-            for (auto const& token : Tokens(rest))
-            {
-                if (!name.empty()) name += L'-';
-                name += token.text;
-            }
-            return name.empty() ? std::nullopt : std::optional(name);
-        }
+        std::optional<std::wstring> ProjectName(std::wstring_view typed) { return MarkedName(typed, L'+'); }
+        std::optional<std::wstring> ContextName(std::wstring_view typed) { return MarkedName(typed, L'@'); }
 
         TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority)
         {
@@ -520,33 +515,28 @@ namespace xournal
             return changed;
         }
 
-        std::wstring TitleText(TodoTask const& task)
+        std::wstring Words(TodoTask const& task)
         {
-            return SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt);
-        }
-
-        std::wstring EditText(TodoTask const& task)
-        {
-            std::wstring text = SetTag(SetTag(task.description, L"due", std::nullopt), L"doc", std::nullopt);
-            return !task.done && task.priority ? std::format(L"({}) {}", *task.priority, text) : text;
-        }
-
-        TodoTask WithEditText(TodoTask const& task, std::wstring_view text)
-        {
-            TodoTask changed = task;
-            std::wstring_view rest = Trim(text);
-            if (!task.done)
+            std::wstring words;
+            for (auto const& token : Tokens(task.description))
             {
-                changed.priority.reset();
-                if (StartsWithPriority(rest))
-                {
-                    changed.priority = rest[1];
-                    rest = Trim(rest.substr(4));
-                }
+                if (IsWordsMarkup(token.text)) continue;
+                if (!words.empty()) words += L' ';
+                words += token.text;
             }
-            changed.description = rest;
-            if (auto due = task.Tag(L"due")) changed.description = SetTag(changed.description, L"due", *due);
-            if (auto doc = task.Tag(L"doc")) changed.description = SetTag(changed.description, L"doc", *doc);
+            return words;
+        }
+
+        TodoTask WithWords(TodoTask const& task, std::wstring_view words)
+        {
+            std::wstring typed = Collapse(words);
+            if (typed.empty() || typed == Words(task)) return task;
+            TodoTask changed = task;
+            changed.description = typed;
+            for (auto const& token : Tokens(task.description))
+            {
+                if (IsWordsMarkup(token.text)) changed.description += L" " + std::wstring(token.text);
+            }
             return changed;
         }
 

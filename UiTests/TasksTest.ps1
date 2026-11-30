@@ -1,8 +1,8 @@
 ﻿# The Aufgaben tab in Windows Sandbox: the todo.txt shown (grouped by project: Ohne Projekt with its overdue count, open
 # by due date), a new task added with Enter, a typed project (+GET; then its own group) and an optional date ("Fällig am:"
-# check box), a task completed with its check box (only its line changes, the file keeps CRLF), a task's text edited in
-# place (F2), a task edited with the dialog (context menu: text and priority; a double-click opens it too), a task
-# deleted from the context menu, a linked page opened with a click on the Seite column.
+# check box), a task completed with its check box (only its line changes, the file keeps CRLF), a task's words edited in
+# place (F2), a task edited with the dialog (context menu: words, priority and project;a double-click opens it too), a task
+# deleted from the context menu, a linked page opened with a click on the Dokument column.
 #   UiTests\Run-AppTest.ps1 -Test UiTests\TasksTest.ps1 -Extra D:\src\InkPages\.local-build\tools\uiaprobe.exe
 . C:\sbx\TestKit.ps1
 
@@ -32,6 +32,15 @@ function At($class, $text) {
     }
     Shot ("missing-" + ($text -replace '[^A-Za-z0-9]', '_')) | Out-Null
     throw "'$text' not found in a $class window"
+}
+function DocumentCellClick($document) {
+    # The Dokument cell of a linked task: its text (the document's name) on the screen and exactly (the explorer and
+    # the filter tree name the document too, with more around it; the hidden side pane's list is not on the screen).
+    $cell = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $document --exact --visible
+    if ($LASTEXITCODE -ne 0) { Shot 'missing-document-cell' | Out-Null; throw "no visible cell '$document'" }
+    $p = "$cell".Trim() -split ' '
+    [Inj]::ClickPixel([int]$p[0], [int]$p[1]); Start-Sleep -Milliseconds 700
+    "click the Dokument cell $document"
 }
 function ClickAt($class, $text) { $a = At $class $text; [Inj]::ClickPixel($a[0], $a[1]); Start-Sleep -Milliseconds 700; "click $text" }
 function RightClickAt($class, $text) { $a = At $class $text; [Inj]::RightClickPixel($a[0], $a[1]); Start-Sleep -Milliseconds 700; "right-click $text" }
@@ -93,7 +102,7 @@ Invoke-Test {
     if ((Lines) -notmatch "Bald fällig due:2026-01-01`r`n") { throw 'the other lines changed' }
     Shot '03-completed'
 
-    # 2b. Edit a task's text in place (F2): the new text, its created date kept.
+    # 2b. Edit a task's words in place (F2): the new words; its project, due date and created date kept.
     ClickAt 'XournalStudioWindow' 'Neue' | Out-Null
     [Inj]::Key(0x71); Start-Sleep -Milliseconds 600   # F2
     Shot '03-editing-in-place'
@@ -102,21 +111,23 @@ Invoke-Test {
     "focus after F2: $focus"
     if ($focus -notmatch 'Edit') { throw 'F2 opened no edit box' }
     [System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 200
-    [System.Windows.Forms.SendKeys]::SendWait('Blatt 4 abgeben {+}ET'); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('Blatt 4 abgeben'); Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    WaitFor 'edit in place' { (Lines) -match "(?m)^\d{4}-\d\d-\d\d Blatt 4 abgeben \+ET due:$today\r$" }
+    WaitFor 'edit in place' { (Lines) -match "(?m)^\d{4}-\d\d-\d\d Blatt 4 abgeben \+GET due:$today\r$" }
     "after the edit in place: $(Lines)"
 
-    # 3. Edit a task (Bearbeiten: the text without its due: tag, the date in the picker): a new text (its +GET becomes
-    # the project) and priority B (the combo box after the text; a key selects its letter), the date kept.
+    # 3. Edit a task (Bearbeiten: its words, the date in the picker): new words, priority B (the combo box after the
+    # text; a key selects its letter) and the project GET typed into the Projekt box after it, the date kept.
     RightClickAt 'XournalStudioWindow' 'Bald f' | Out-Null
     ClickAt '#32768' 'Bearbeiten' | Out-Null
     Start-Sleep -Milliseconds 800
     Shot '04-edit-dialog'
     [System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 200
-    [System.Windows.Forms.SendKeys]::SendWait('Bald erledigt {+}GET'); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('Bald erledigt'); Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 200
     [System.Windows.Forms.SendKeys]::SendWait('b'); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 200
+    [System.Windows.Forms.SendKeys]::SendWait('GET'); Start-Sleep -Milliseconds 300
     Shot '04a-edit-dialog-filled'
     ClickAt '#32770' 'Speichern' | Out-Null
     WaitFor 'edit' { (Lines) -match '(?m)^\(B\) 2026-11-15 Bald erledigt \+GET due:2026-01-01\r$' }
@@ -143,8 +154,8 @@ Invoke-Test {
     "after delete: $(Lines)"
     Shot '06-deleted'
 
-    # 5. A click on the Seite column ("S. 2") of a linked task opens its document at that page.
-    ClickAt 'XournalStudioWindow' 'S. 2' | Out-Null
+    # 5. A click on the Dokument column of a linked task opens its document at the linked page.
+    DocumentCellClick 'Schaltungen' | Out-Null
     $opened = $false
     for ($i = 0; $i -lt 20 -and -not $opened; $i++) {
         Start-Sleep -Milliseconds 500

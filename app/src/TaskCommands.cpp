@@ -103,8 +103,9 @@ namespace xournal::app
         {
             return false;
         }
-        // The chosen project is added unless the text names it already; a +project typed in the text stays.
-        std::wstring text = TodoTxt::ReplaceProject(Trim(entry.text), std::nullopt, entry.project);
+        // The chosen project and context are added unless the text names them already; typed ones stay.
+        std::wstring text = TodoTxt::ReplaceContext(TodoTxt::ReplaceProject(Trim(entry.text), std::nullopt, entry.project),
+            std::nullopt, entry.context);
         TodoTask task = TodoTxt::Create(text, tasks::Today(), entry.due);
         if (entry.linkPage && currentPage)
         {
@@ -123,53 +124,49 @@ namespace xournal::app
         ReplaceLine("complete task", row, row.task.done ? row.task.Reopen() : row.task.Complete(tasks::Today()));
     }
 
-    // The dialog shows todo.txt's fields: the description without due: and doc: (and a done task's pri:) and without its
-    // first project, the priority, that project, the due date and the link. Saved unchanged, the line stays as it is.
+    // The dialog shows the task's fields: its words, priority, first project and first context, due date and link
+    // (todo.txt stays the file's notation; further projects and contexts stay in the line). Saved unchanged, the line
+    // stays as it is.
     void TaskCommands::Edit(HWND owner, tasks::TaskRow const& row)
     {
         if (!file) return;
         auto [document, page] = currentPage ? currentPage() : std::pair<std::optional<std::filesystem::path>, int>();
-        std::wstring text = std::wstring(Trim(TodoTxt::TitleText(row.task)));
         std::optional<wchar_t> priority = row.task.priority;
         if (row.task.done)
         {
             auto pri = row.task.Tag(L"pri");
             if (pri && pri->size() == 1 && (*pri)[0] >= L'A' && (*pri)[0] <= L'Z') priority = (*pri)[0];
-            text = TodoTxt::SetTag(text, L"pri", std::nullopt);
         }
         std::optional<std::wstring> project = row.projects.empty() ? std::nullopt : std::optional(row.projects.front());
-        std::wstring full = text; // with the first project, to put the field's back where it stood
-        if (project) text = TodoTxt::SetProject(text, std::nullopt);
-        TaskEditDialog::Values shown{ text, priority, project.value_or(L""), row.task.Due(), row.link.has_value() };
-        auto values = TaskEditDialog::Show(owner, shown, Read(true).projects, row.linkText, document.has_value());
+        std::optional<std::wstring> context = row.contexts.empty() ? std::nullopt : std::optional(row.contexts.front());
+        TaskEditDialog::Values shown{ TodoTxt::Words(row.task), priority, project.value_or(L""), context.value_or(L""),
+            row.task.Due(), row.link.has_value() };
+        auto rows = Read(true);
+        auto values = TaskEditDialog::Show(owner, shown, rows.projects, rows.contexts, row.linkText, document.has_value());
         if (!values || *values == shown)
         {
             return;
         }
-        // The project field's project goes back where the first project stood; other +projects in the text stay.
-        std::wstring description = TodoTxt::PutProjectBack(full, values->text, TodoTxt::ProjectName(values->project));
-        if (values->due)
-        {
-            description = TodoTxt::SetTag(description, L"due", TodoTxt::FormatDate(*values->due));
-        }
-        if (values->link)
-        {
-            auto doc = row.task.Tag(L"doc");
-            std::optional<std::wstring> link = doc ? doc
-                : document ? std::optional(TodoTxt::DocumentLink(file->Path(), *document, page)) : std::nullopt;
-            if (link) description = TodoTxt::SetTag(description, L"doc", *link);
-        }
-        TodoTask changed = row.task;
+        TodoTask changed = TodoTxt::WithWords(row.task, values->text);
+        std::wstring description = TodoTxt::ReplaceProject(changed.description, project, TodoTxt::ProjectName(values->project));
+        description = TodoTxt::ReplaceContext(description, context, TodoTxt::ContextName(values->context));
+        description = TodoTxt::SetTag(description, L"due", values->due ? std::optional(TodoTxt::FormatDate(*values->due)) : std::nullopt);
+        // The link kept, added (the page in view) or removed; a doc: tag the app cannot resolve is kept as it is.
+        auto doc = row.task.Tag(L"doc");
+        if (values->link && !doc && document)
+            description = TodoTxt::SetTag(description, L"doc", TodoTxt::DocumentLink(file->Path(), *document, page));
+        else if (!values->link && row.link)
+            description = TodoTxt::SetTag(description, L"doc", std::nullopt);
         changed.description = description;
         ReplaceLine("edit task", row, TodoTxt::WithPriority(changed, values->priority));
     }
 
-    // The text edited in place (TodoTxt::EditText): the priority read back, due: and doc: kept as they were.
+    // The words edited in place (TodoTxt::Words): projects, contexts, priority and tags stay as they were.
     void TaskCommands::Rename(tasks::TaskRow const& row, std::wstring const& text)
     {
         std::wstring typed(Trim(text));
-        if (typed.empty() || typed == Trim(TodoTxt::EditText(row.task))) return; // unchanged: the line stays verbatim
-        ReplaceLine("edit task in place", row, TodoTxt::WithEditText(row.task, typed));
+        if (typed.empty()) return;
+        ReplaceLine("edit task in place", row, TodoTxt::WithWords(row.task, typed)); // unchanged words: the same line
     }
 
     void TaskCommands::SetPriority(tasks::TaskRow const& row, std::optional<wchar_t> priority)

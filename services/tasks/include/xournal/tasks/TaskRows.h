@@ -32,13 +32,15 @@ namespace xournal::tasks
         std::vector<std::wstring> projects, contexts;
         std::optional<std::pair<std::filesystem::path, int>> link; // document and 0-based page (-1: none)
         std::wstring linkText;  // "Blatt 3.xopp, Seite 2"
-        std::wstring pageText;  // "S. 2" ("Dokument" without page): the link column
+        std::wstring document;  // the linked document as the lists name it: below todo.txt's folder, without extension
+                                // ("Analysis\Blatt 3"); empty: none
     };
 
-    enum class TaskGrouping { Project, Context, Priority, Due, None };
+    enum class TaskGrouping { Project, Context, Priority, Due, Document, None };
 
     /// What the todo.txt tab's filter shows: everything, one project, context, priority or due group (`value` as the
-    /// group's name: "+GET", "@uni", "(A)", "Überfällig", ...; the "Ohne ..." names select the tasks without one).
+    /// group's name: "GET", "uni", "Priorität A", "Überfällig", ... - names as the app shows them, without todo.txt's
+    /// marks; the "Ohne ..." names select the tasks without one).
     struct TaskFilter
     {
         TaskGrouping by = TaskGrouping::None;
@@ -47,11 +49,11 @@ namespace xournal::tasks
     };
 
     /// The columns a list can be sorted by.
-    enum class TaskSort { Title, Priority, Projects, Contexts, Page, Due, Created, Completed };
+    enum class TaskSort { Title, Priority, Projects, Contexts, Document, Due, Created, Completed };
 
     struct TaskGroup
     {
-        std::wstring name;          // "+GET", "Ohne Projekt", "Erledigt", ...
+        std::wstring name;          // "GET", "Ohne Projekt", "Priorität A", "Erledigt", ...
         std::vector<size_t> rows;   // indexes into TaskRows::rows, in list order
         size_t overdue = 0;
     };
@@ -60,17 +62,18 @@ namespace xournal::tasks
     {
         std::vector<TaskRow> rows;
         std::vector<std::wstring> projects, contexts; // used in the file, sorted as File Explorer sorts names
+        std::vector<std::wstring> documents;          // the linked documents (TaskRow::document), sorted the same way
 
         static TaskRows From(std::vector<std::wstring> const& lines, std::filesystem::path const& taskFile, bool withDone);
 
         /// The groups in their order; groups without tasks are left out.
         std::vector<TaskGroup> Groups(TaskGrouping grouping) const;
-        /// The rows the filter lets through: a project or context filter takes every task that has it (not only as its
-        /// first), done ones too; a priority or due filter only open tasks. Projects and contexts stay.
+        /// The rows the filter lets through: a project, context or document filter takes every task that has it (not
+        /// only as its first), done ones too; a priority or due filter only open tasks. Projects and contexts stay.
         TaskRows Filtered(TaskFilter const& filter) const;
         /// The rows sorted by a column (stable; empty values last in both directions); open before done stays.
         TaskRows Sorted(TaskSort by, bool ascending) const;
-        /// The filters with tasks: every group name of the four axes with its count of open tasks.
+        /// The filters with tasks: every group name of the five axes with its count of open tasks.
         std::vector<std::pair<TaskFilter, size_t>> FilterCounts() const;
 
         /// Sorted as File Explorer sorts names (CompareStringEx, numbers by value, ignoring case; ties ordinal).

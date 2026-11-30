@@ -100,27 +100,32 @@ namespace xournal::tests
         EXPECT_EQ(L"p:x", both.Project());
     }
 
-    // The in-place edit: starts with the priority and without due:/doc:, reads the priority back the todo.txt way.
-    TEST(TodoTxt, EditTextCarriesThePriorityAndKeepsDueAndLink)
+    // The app shows and edits a task's words; projects, contexts and tags are its fields (todo.txt stays the format).
+    TEST(TodoTxt, WordsLeaveTheMarkupToTheFields)
     {
-        auto task = *TodoTxt::Parse(L"(A) 2026-11-06 Blatt 3 +Mathe due:2026-11-20 doc:Blatt%203.xopp#p2");
-        EXPECT_EQ(L"(A) Blatt 3 +Mathe", TodoTxt::EditText(task));
-
-        EXPECT_EQ(L"(B) 2026-11-06 Blatt 4 +Mathe due:2026-11-20 doc:Blatt%203.xopp#p2",
-            TodoTxt::WithEditText(task, L"(B) Blatt 4 +Mathe").ToString());
-        EXPECT_EQ(L"2026-11-06 Blatt 4 due:2026-11-20 doc:Blatt%203.xopp#p2",
-            TodoTxt::WithEditText(task, L"  Blatt 4 ").ToString());
-        EXPECT_EQ(L"(C) 2026-11-06 Neu due:2026-11-20 doc:Blatt%203.xopp#p2",
-            TodoTxt::WithEditText(*TodoTxt::Parse(L"2026-11-06 Alt due:2026-11-20 doc:Blatt%203.xopp#p2"), L"(C) Neu").ToString());
-        // Unchanged text: the same line.
-        EXPECT_EQ(task.ToString(), TodoTxt::WithEditText(task, TodoTxt::EditText(task)).ToString());
+        auto task = *TodoTxt::Parse(L"(A) 2026-11-06 Blatt 3 +Mathe um 10:30 @uni due:2026-11-20 doc:Blatt%203.xopp#p2");
+        EXPECT_EQ(L"Blatt 3 um 10:30", TodoTxt::Words(task)); // a time reads as text
+        EXPECT_EQ(task.ToString(), TodoTxt::WithWords(task, L" Blatt 3  um 10:30 ").ToString()); // unchanged: the same line
+        EXPECT_EQ(L"(A) 2026-11-06 Blatt 4 abgeben +Mathe @uni due:2026-11-20 doc:Blatt%203.xopp#p2",
+            TodoTxt::WithWords(task, L"Blatt 4 abgeben").ToString());
+        EXPECT_EQ(task.ToString(), TodoTxt::WithWords(task, L"  ").ToString()); // empty: nothing
+        EXPECT_EQ(L"Neu +GET +Mathe @uni due:2026-11-20 doc:Blatt%203.xopp#p2", TodoTxt::WithWords(task, L"Neu +GET").description);
+        auto done = *TodoTxt::Parse(L"x 2026-11-10 2026-11-06 Blatt 3 pri:A");
+        EXPECT_EQ(L"Blatt 3", TodoTxt::Words(done));
+        EXPECT_EQ(L"x 2026-11-10 2026-11-06 Blatt 4 pri:A", TodoTxt::WithWords(done, L"Blatt 4").ToString());
     }
 
-    TEST(TodoTxt, EditTextOfADoneTaskIsTakenAsWritten)
+    // The context field: as the project field, for the first @context.
+    TEST(TodoTxt, ContextFieldChangesOnlyItsContext)
     {
-        auto task = *TodoTxt::Parse(L"x 2026-11-10 2026-11-06 Blatt 3 pri:A");
-        EXPECT_EQ(L"Blatt 3 pri:A", TodoTxt::EditText(task));
-        EXPECT_EQ(L"x 2026-11-10 2026-11-06 (B) Blatt 4", TodoTxt::WithEditText(task, L"(B) Blatt 4").ToString());
+        std::wstring text = L"HÜ +GET @home @uni";
+        EXPECT_EQ(L"HÜ +GET @bib @uni", TodoTxt::ReplaceContext(text, L"home", L"bib"));
+        EXPECT_EQ(L"HÜ +GET @uni", TodoTxt::ReplaceContext(text, L"home", std::nullopt));
+        EXPECT_EQ(L"Blatt 2 @home", TodoTxt::ReplaceContext(L"Blatt 2", std::nullopt, L"home"));
+        EXPECT_EQ(L"Blatt 2 +GET @home due:2026-01-01", TodoTxt::ReplaceContext(L"Blatt 2 +GET due:2026-01-01", std::nullopt, L"home"));
+        EXPECT_EQ(L"Blatt 2 +GET due:2026-01-01", TodoTxt::ReplaceProject(L"Blatt 2 due:2026-01-01", std::nullopt, L"GET"));
+        EXPECT_EQ(L"zu-Hause", TodoTxt::ContextName(L" @zu  Hause"));
+        EXPECT_FALSE(TodoTxt::ContextName(L"@"));
     }
 
     // The first project: set in place, added at the end, removed; a typed name made a valid project.
@@ -134,7 +139,6 @@ namespace xournal::tests
         EXPECT_EQ(L"Blatt 3 +GET", TodoTxt::SetProject(L"Blatt 3", L"GET"));
         EXPECT_EQ(L"Lineare-Algebra", TodoTxt::ProjectName(L"  +Lineare  Algebra "));
         EXPECT_FALSE(TodoTxt::ProjectName(L" + "));
-        EXPECT_EQ(L"Blatt 3 +Mathe +uni", TodoTxt::TitleText(task)); // the dialog's text keeps the projects
     }
 
     // The project field's change: only that project changes where it stands; other projects are never touched.
@@ -148,24 +152,6 @@ namespace xournal::tests
         EXPECT_EQ(L"Blatt 2 +Mathe +GET", TodoTxt::ReplaceProject(L"Blatt 2 +Mathe", std::nullopt, L"GET")); // added
         EXPECT_EQ(L"Blatt 2 +GET", TodoTxt::ReplaceProject(L"Blatt 2 +GET", std::nullopt, L"GET"));          // typed already
         EXPECT_EQ(L"+GET erst", TodoTxt::ReplaceProject(L"+GET erst", L"GET", L"GET"));      // not moved
-    }
-
-    // The edit dialog's text leaves out the first project (the project field shows it); saving puts it back in place.
-    TEST(TodoTxt, ProjectFieldGoesBackWhereItStood)
-    {
-        std::wstring original = L"Laborbericht schreiben +GET @home";
-        EXPECT_EQ(L"Laborbericht schreiben @home", TodoTxt::SetProject(original, std::nullopt)); // what the dialog shows
-        EXPECT_EQ(original, TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @home", L"GET"));   // unchanged
-        EXPECT_EQ(L"Laborbericht schreiben +ET @home", TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @home", L"ET"));
-        EXPECT_EQ(L"Laborbericht fertig schreiben +GET @home",
-            TodoTxt::PutProjectBack(original, L"Laborbericht fertig schreiben @home", L"GET"));          // words after it kept
-        EXPECT_EQ(L"Laborbericht schreiben +GET @uni", TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @uni", L"GET"));
-        EXPECT_EQ(L"Neu +GET", TodoTxt::PutProjectBack(original, L"Neu", L"GET"));                           // else at the end
-        EXPECT_EQ(L"Laborbericht schreiben @home", TodoTxt::PutProjectBack(original, L"Laborbericht schreiben @home", std::nullopt));
-        EXPECT_EQ(L"Neu +GET jetzt", TodoTxt::PutProjectBack(original, L"Neu +GET jetzt", L"GET"));          // typed: once
-        EXPECT_EQ(L"+GET erst", TodoTxt::PutProjectBack(L"+GET erst", L"erst", L"GET"));                    // at the start
-        EXPECT_EQ(L"+GET anders", TodoTxt::PutProjectBack(L"+GET erst", L"anders", L"GET"));
-        EXPECT_EQ(L"Blatt 2 +Mathe +GET", TodoTxt::PutProjectBack(L"Blatt 2", L"Blatt 2 +Mathe", L"GET"));  // none before
     }
 
     // Priority: an open task's "(A) ", a done task's pri: tag; anything but A-Z removes it.

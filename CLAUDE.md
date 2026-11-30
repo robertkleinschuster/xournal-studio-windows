@@ -349,17 +349,27 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   the shown title keeps times and links is a display rule (`Title`), not the reading. Tag values hold no whitespace
   (doc: encodes every whitespace as UTF-8 %XX). Dates must name a calendar day (2026-02-30 stays text). Optional dates: a "Fällig am:" check box enabling the date picker (user:
   `DTS_SHOWNONE`'s check box "sieht komisch aus"). **Two views** (user, 2026-11-30, "Filter + Tabelle", as sleek/
-  Simpletask): the Aufgaben pane is the compact one (Gruppieren nach Projekt/Kontext/Priorität/Fälligkeit/Keine - a
-  setting; a Seite column whose click opens the linked page - "wichtig"; Priorität in the context menu; Vollansicht
-  öffnen); a double-click on todo.txt in the explorer (or Vollansicht öffnen) opens the **todo.txt tab** after the
+  Simpletask): the Aufgaben pane is the compact one (Gruppieren nach Projekt/Kontext/Priorität/Fälligkeit/Dokument/
+  Keine - a setting; a Dokument column whose click opens the linked page - "wichtig"; Priorität in the context menu;
+  Vollansicht öffnen); a double-click on todo.txt in the explorer (or Vollansicht öffnen) opens the **todo.txt tab** after the
   document tabs (`TodoTab`/`TodoView`: filter tree with counts, all columns sortable by header click, Erledigte
   archivieren = moved to done.txt next to it, as todo.txt tools archive). Changes are `TaskCommands`' (shared). Layout (UX round with sandbox screenshots, 2026-11-30): the tab's
   options sit below the filter tree, the form takes one row (two when narrower; no page link - no page is in view) and
   the list all remaining height; its titles leave out priority, projects and contexts (their columns; Fällig right after
   Priorität); due today/tomorrow in Windows' caution color, apart from the blue links. While the tab is in view the pen tools and page
   buttons are greyed (`Toolbar::SetSurfaceButtonsEnabled`) and the Aufgaben pane says the tasks are open in the tab
-  instead of listing them twice. The edit dialog shows the first project only in its Projekt field (not in the text);
-  saving puts it back where it stood (`TodoTxt::PutProjectBack`).
+  instead of listing them twice. **todo.txt is only the file's format; everything is set with the GUI and touch**
+  (user, 2026-11-30: "todo.txt ist ja nur internes format", "es soll alles via GUI und Touch bedienbar sein"): no +, @
+  or (A) on screen (groups, filter tree, columns, info tips: "GET", "home", "Priorität A"); texts show and edit only a
+  task's words (`TodoTxt::Words`/`WithWords`: projects, contexts and tags stay in the line); the form and the edit
+  dialog have Projekt and Kontext combo boxes offering the used ones (first project/context; others stay in the line);
+  a new project/context is written before the key:value tags. Typed +x/@y still count. The link column names the
+  **document** (path below todo.txt's folder without extension; the page is in the info tip and the click still opens
+  it; user: "die seite ist ja sowieso eher uninteressant"), Gruppieren nach and the filter tree have Dokument; the side
+  pane has no priority column (its titles need the width; Dokument at most 80 DIP); the dialog's link check box wraps
+  long names. UI tests click visible cells with InkPages' `uiaprobe <class> <text> --exact --visible` (the raw tree
+  holds hidden windows and scrolled-out rows too: a tour once double-clicked a scrolled-out row's coordinates - the
+  window icon - and closed the app).
 - The page in view is outlined in documents with more than one page.
 - **PDF text with the mouse** (user, 2026-11-20: "dass die maus pdf text auswählen kann ... in die zwischenablage"):
   `PdfTextSelection` on InkPages' `mouseClaims`/`mouseGesture` (a drag or double/triple click InkPages hands over where

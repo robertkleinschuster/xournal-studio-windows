@@ -53,18 +53,14 @@ namespace xournal::app
             return DefSubclassProc(list, message, wp, lp);
         }
 
-        std::wstring Shown(tasks::TaskRow const& row)
-        {
-            return row.task.priority && !row.task.done ? std::format(L"({}) {}", *row.task.priority, row.title) : row.title;
-        }
-
-        std::wstring Joined(std::vector<std::wstring> const& names, wchar_t mark)
+        // Names as the app shows them: without todo.txt's marks, comma-separated.
+        std::wstring Joined(std::vector<std::wstring> const& names)
         {
             std::wstring text;
             for (auto const& name : names)
             {
-                if (!text.empty()) text += L' ';
-                text += mark + name;
+                if (!text.empty()) text += L", ";
+                text += name;
             }
             return text;
         }
@@ -77,30 +73,33 @@ namespace xournal::app
         // Everything about the row, for the info tip.
         std::wstring Details(tasks::TaskRow const& row)
         {
-            std::wstring text = Shown(row);
-            if (!row.projects.empty()) text += L"\nProjekte: " + Joined(row.projects, L'+');
-            if (!row.contexts.empty()) text += L"\nKontexte: " + Joined(row.contexts, L'@');
+            std::wstring text = row.words;
+            auto pri = row.task.done ? row.task.Tag(L"pri") : std::optional<std::wstring>();
+            if (row.task.priority) text += std::format(L"\nPriorität {}", *row.task.priority);
+            else if (pri) text += L"\nPriorität " + *pri;
+            if (!row.projects.empty()) text += L"\nProjekte: " + Joined(row.projects);
+            if (!row.contexts.empty()) text += L"\nKontexte: " + Joined(row.contexts);
             if (!row.dueText.empty()) text += std::format(L"\n{} {}", row.overdue ? L"Überfällig seit" : L"Fällig", row.dueText);
             if (row.task.created) text += L"\nErstellt am " + DateText(row.task.created);
             if (row.task.done && row.task.completed) text += L"\nErledigt am " + DateText(row.task.completed);
-            if (row.link) text += std::format(L"\nVerknüpft mit {} (Klick auf die Spalte Seite öffnet sie)", row.linkText);
+            if (row.link) text += std::format(L"\nVerknüpft mit {} (Klick auf die Spalte Dokument öffnet es)", row.linkText);
             return text;
         }
 
-        wchar_t const* Title(int column, bool full)
+        wchar_t const* Title(int column)
         {
-            static constexpr wchar_t const* titles[] = { L"Aufgabe", L"Priorität", L"Projekte", L"Kontexte", L"Seite", L"Fällig",
+            static constexpr wchar_t const* titles[] = { L"Aufgabe", L"Priorität", L"Projekte", L"Kontexte", L"Dokument", L"Fällig",
                 L"Erstellt", L"Erledigt" };
-            return column == 1 && !full ? L"Pri." : titles[column];
+            return titles[column];
         }
     }
 
     TaskListView::TaskListView(HWND parent, int id, Columns set)
     {
         columns = set == Columns::Full
-            ? std::vector{ Column::Title, Column::Priority, Column::Due, Column::Projects, Column::Contexts, Column::Page,
+            ? std::vector{ Column::Title, Column::Priority, Column::Due, Column::Document, Column::Projects, Column::Contexts,
                 Column::Created, Column::Completed }
-            : std::vector{ Column::Title, Column::Page, Column::Due };
+            : std::vector{ Column::Title, Column::Document, Column::Due };
         sortable = set == Columns::Full;
         list = ChildControls::Create(parent, WC_LISTVIEWW, L"Aufgaben", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
             LVS_SHOWSELALWAYS | (sortable ? 0 : LVS_NOSORTHEADER) | LVS_EDITLABELS, id);
@@ -116,7 +115,7 @@ namespace xournal::app
         for (size_t i = 0; i < columns.size(); ++i)
         {
             LVCOLUMNW column{ LVCF_TEXT | LVCF_WIDTH };
-            column.pszText = const_cast<wchar_t*>(Title(static_cast<int>(columns[i]), set == Columns::Full));
+            column.pszText = const_cast<wchar_t*>(Title(static_cast<int>(columns[i])));
             column.cx = 100;
             if (ListView_InsertColumn(list, static_cast<int>(i), &column) < 0) ThrowLastError("ListView_InsertColumn (tasks)");
         }
@@ -151,6 +150,11 @@ namespace xournal::app
                 if (!ListView_SetColumnWidth(list, i, LVSCW_AUTOSIZE)) ThrowHr("LVM_SETCOLUMNWIDTH (measure task column)", E_FAIL);
                 if (ListView_GetColumnWidth(list, i) < headerWidth && !ListView_SetColumnWidth(list, i, headerWidth))
                     ThrowHr("LVM_SETCOLUMNWIDTH (task column)", E_FAIL);
+                // The side pane's Dokument column at most 80 DIP: long names end in "..." (the info tip names it).
+                int most = MulDiv(80, static_cast<int>(dpi), 96);
+                if (!sortable && columns[static_cast<size_t>(i)] == Column::Document && ListView_GetColumnWidth(list, i) > most &&
+                    !ListView_SetColumnWidth(list, i, most))
+                    ThrowHr("LVM_SETCOLUMNWIDTH (task documents)", E_FAIL);
             }
             fitted = header != nullptr;
             columnsDpi = dpi;
@@ -169,16 +173,16 @@ namespace xournal::app
     {
         switch (column)
         {
-        // The full list shows priority, projects and contexts in their columns.
-        case Column::Title: return sortable ? row.words : Shown(row);
+        // The words; priority, projects and contexts are columns (and the info tip), not todo.txt notation.
+        case Column::Title: return row.words;
         case Column::Priority:
         {
             auto pri = row.task.done ? row.task.Tag(L"pri") : std::optional<std::wstring>();
             return row.task.priority ? std::wstring(1, *row.task.priority) : pri.value_or(L"");
         }
-        case Column::Projects: return Joined(row.projects, L'+');
-        case Column::Contexts: return Joined(row.contexts, L'@');
-        case Column::Page: return row.pageText;
+        case Column::Projects: return Joined(row.projects);
+        case Column::Contexts: return Joined(row.contexts);
+        case Column::Document: return row.document;
         case Column::Due: return row.dueText;
         case Column::Created: return DateText(row.task.created);
         case Column::Completed: return DateText(row.task.completed);
@@ -311,7 +315,7 @@ namespace xournal::app
             {
                 tasks::TaskRow const& row = rows[index];
                 Column column = columns[static_cast<size_t>(draw.iSubItem)];
-                bool due = column == Column::Due, link = column == Column::Page;
+                bool due = column == Column::Due, link = column == Column::Document;
                 if (DarkColors::Enabled(list))
                 {
                     draw.clrText = row.task.done ? RGB(170, 172, 178)
@@ -368,14 +372,14 @@ namespace xournal::app
                 Log(std::format("tasks: no in-place edit of row {} ({})", info.item.iItem, row ? "no handler" : "no task"));
                 return TRUE;
             }
-            // The edit starts with the text as written (priority, +projects, @contexts, other tags), not the shown title.
+            // The edit takes the words (priority, projects, contexts and dates are set with their fields and menus).
             HWND edit = ListView_GetEditControl(list);
             if (!edit)
             {
                 LogError("tasks: in-place edit without the list's edit control (not started)");
                 return TRUE;
             }
-            if (!SetWindowTextW(edit, TodoTxt::EditText(row->task).c_str())) ThrowLastError("SetWindowText (task edit)");
+            if (!SetWindowTextW(edit, TodoTxt::Words(row->task).c_str())) ThrowLastError("SetWindowText (task edit)");
             Edit_SetSel(edit, 0, -1);
             Log(std::format("tasks: editing row {} in place", info.item.iItem));
             return FALSE;
@@ -408,11 +412,11 @@ namespace xournal::app
         }
         case NM_CLICK:
         {
-            // A click or tap on the Seite cell of a linked task opens the page (LVM_SUBITEMHITTEST: which cell).
+            // A click or tap on the Dokument cell of a linked task opens it at the linked page (LVM_SUBITEMHITTEST: which cell).
             auto const& activate = reinterpret_cast<NMITEMACTIVATE const&>(note);
             LVHITTESTINFO hit{ activate.ptAction };
             if (ListView_SubItemHitTest(list, &hit) < 0 || hit.iSubItem < 0 || static_cast<size_t>(hit.iSubItem) >= columns.size() ||
-                columns[static_cast<size_t>(hit.iSubItem)] != Column::Page)
+                columns[static_cast<size_t>(hit.iSubItem)] != Column::Document)
             {
                 return 0;
             }
@@ -425,12 +429,12 @@ namespace xournal::app
         }
         case NM_DBLCLK:
             // A double-click (mouse or pen) on a row edits the task (the dialog) - after the list's own notification,
-            // since the change refills the list. Not on the Seite cell: its click opens the page.
+            // since the change refills the list. Not on the Dokument cell: its click opens the document.
             if (tasks::TaskRow const* row = RowOfItem(reinterpret_cast<NMITEMACTIVATE const&>(note).iItem); row && editRequested)
             {
                 LVHITTESTINFO hit{ reinterpret_cast<NMITEMACTIVATE const&>(note).ptAction };
                 if (ListView_SubItemHitTest(list, &hit) >= 0 && hit.iSubItem >= 0 && static_cast<size_t>(hit.iSubItem) < columns.size() &&
-                    columns[static_cast<size_t>(hit.iSubItem)] == Column::Page && row->link)
+                    columns[static_cast<size_t>(hit.iSubItem)] == Column::Document && row->link)
                 {
                     return 0;
                 }

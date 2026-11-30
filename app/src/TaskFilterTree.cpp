@@ -50,7 +50,8 @@ namespace xournal::app
         chosen = allItem;
         struct Axis { tasks::TaskGrouping by; wchar_t const* title; };
         for (Axis axis : { Axis{ tasks::TaskGrouping::Project, L"Projekte" }, Axis{ tasks::TaskGrouping::Context, L"Kontexte" },
-            Axis{ tasks::TaskGrouping::Priority, L"Priorität" }, Axis{ tasks::TaskGrouping::Due, L"Fälligkeit" } })
+            Axis{ tasks::TaskGrouping::Priority, L"Priorität" }, Axis{ tasks::TaskGrouping::Due, L"Fälligkeit" },
+            Axis{ tasks::TaskGrouping::Document, L"Dokumente" } })
         {
             HTREEITEM heading = nullptr;
             for (auto const& [filter, count] : counts)

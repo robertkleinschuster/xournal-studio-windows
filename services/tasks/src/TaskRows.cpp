@@ -36,27 +36,6 @@ namespace xournal::tasks
             return ULARGE_INTEGER{ ft.dwLowDateTime, ft.dwHighDateTime }.QuadPart;
         }
 
-        // Words split at whitespace; a project or context is a word of '+' or '@' and at least one more character.
-        std::wstring WithoutProjectsAndContexts(std::wstring_view text)
-        {
-            std::wstring kept;
-            size_t at = 0;
-            while (at < text.size())
-            {
-                size_t start = text.find_first_not_of(L" \t", at);
-                if (start == std::wstring_view::npos) break;
-                size_t end = std::min(text.find_first_of(L" \t", start), text.size());
-                std::wstring_view word = text.substr(start, end - start);
-                if (!(word.size() > 1 && (word[0] == L'+' || word[0] == L'@')))
-                {
-                    if (!kept.empty()) kept += L' ';
-                    kept += word;
-                }
-                at = end;
-            }
-            return kept;
-        }
-
         constexpr ULONGLONG TicksPerDay = 24ULL * 60 * 60 * 10'000'000;
 
         Date AddDays(Date d, int days)
@@ -125,18 +104,31 @@ namespace xournal::tasks
             }
         }
 
+        // A linked document as the lists name it: its path below todo.txt's folder without extension (the folder is the
+        // project); one elsewhere by its file name.
+        std::wstring DocumentName(std::filesystem::path const& taskFile, std::filesystem::path const& document)
+        {
+            std::filesystem::path relative = document.lexically_relative(taskFile.parent_path());
+            if (relative.empty() || *relative.begin() == L"..") relative = document.filename();
+            return relative.replace_extension().native();
+        }
+
+        // A priority as the app names it (todo.txt's "(A)" is the file's notation only).
+        std::wstring PriorityName(wchar_t priority) { return std::format(L"Priorität {}", priority); }
+
         // The group names of an open row under a grouping, in the order the groups are shown; empty: the "Ohne ..." group.
         std::optional<std::wstring> GroupName(TaskRow const& row, TaskGrouping grouping)
         {
             switch (grouping)
             {
-            case TaskGrouping::Project: return row.projects.empty() ? std::nullopt : std::optional(L"+" + row.projects.front());
-            case TaskGrouping::Context: return row.contexts.empty() ? std::nullopt : std::optional(L"@" + row.contexts.front());
+            case TaskGrouping::Project: return row.projects.empty() ? std::nullopt : std::optional(row.projects.front());
+            case TaskGrouping::Context: return row.contexts.empty() ? std::nullopt : std::optional(row.contexts.front());
             case TaskGrouping::Priority:
-                return row.task.priority ? std::optional(std::format(L"({})", *row.task.priority)) : std::nullopt;
+                return row.task.priority ? std::optional(PriorityName(*row.task.priority)) : std::nullopt;
             case TaskGrouping::Due:
                 if (!row.task.Due()) return std::nullopt;
                 return std::wstring(row.overdue ? L"Überfällig" : row.dueDays <= 0 ? L"Heute" : row.dueDays == 1 ? L"Morgen" : L"Später");
+            case TaskGrouping::Document: return row.document.empty() ? std::nullopt : std::optional(row.document);
             case TaskGrouping::None: return std::wstring(L"Offen");
             }
             return std::nullopt;
@@ -150,6 +142,7 @@ namespace xournal::tasks
             case TaskGrouping::Context: return L"Ohne Kontext";
             case TaskGrouping::Priority: return L"Ohne Priorität";
             case TaskGrouping::Due: return L"Ohne Fälligkeit";
+            case TaskGrouping::Document: return L"Ohne Dokument";
             case TaskGrouping::None: return L"Offen";
             }
             return L"Offen";
@@ -187,7 +180,7 @@ namespace xournal::tasks
             row.contexts = task->Contexts();
             row.title = TodoTxt::SetProject(task->Title(), std::nullopt);
             if (row.title.empty()) row.title = task->Title().empty() ? task->description : task->Title();
-            row.words = WithoutProjectsAndContexts(row.title);
+            row.words = TodoTxt::Words(row.task);
             if (row.words.empty()) row.words = row.title;
             AddNames(result.projects, row.projects);
             AddNames(result.contexts, row.contexts);
@@ -198,7 +191,8 @@ namespace xournal::tasks
                 {
                     row.linkText = row.link->first.filename().native() +
                         (row.link->second >= 0 ? std::format(L", Seite {}", row.link->second + 1) : L"");
-                    row.pageText = row.link->second >= 0 ? std::format(L"S. {}", row.link->second + 1) : L"Dokument";
+                    row.document = DocumentName(taskFile, row.link->first);
+                    AddNames(result.documents, { row.document });
                 }
                 else
                 {
@@ -223,6 +217,7 @@ namespace xournal::tasks
         });
         std::ranges::sort(result.projects, NameBefore);
         std::ranges::sort(result.contexts, NameBefore);
+        std::ranges::sort(result.documents, NameBefore);
         result.rows = std::move(open);
         if (withDone)
         {
@@ -237,10 +232,11 @@ namespace xournal::tasks
         std::vector<std::wstring> names;
         switch (grouping)
         {
-        case TaskGrouping::Project: for (auto const& p : projects) names.push_back(L"+" + p); break;
-        case TaskGrouping::Context: for (auto const& c : contexts) names.push_back(L"@" + c); break;
-        case TaskGrouping::Priority: for (wchar_t p = L'A'; p <= L'Z'; ++p) names.push_back(std::format(L"({})", p)); break;
+        case TaskGrouping::Project: for (auto const& p : projects) names.push_back(p); break;
+        case TaskGrouping::Context: for (auto const& c : contexts) names.push_back(c); break;
+        case TaskGrouping::Priority: for (wchar_t p = L'A'; p <= L'Z'; ++p) names.push_back(PriorityName(p)); break;
         case TaskGrouping::Due: names = { L"Überfällig", L"Heute", L"Morgen", L"Später" }; break;
+        case TaskGrouping::Document: names = documents; break;
         case TaskGrouping::None: names = { L"Offen" }; break;
         }
         std::vector<TaskGroup> groups;
@@ -272,16 +268,17 @@ namespace xournal::tasks
     {
         bool Passes(TaskRow const& row, TaskFilter const& filter)
         {
-            auto has = [&](std::vector<std::wstring> const& names, wchar_t mark)
+            auto has = [&](std::vector<std::wstring> const& names)
             {
                 if (filter.value == WithoutName(filter.by)) return names.empty();
-                return std::ranges::any_of(names, [&](std::wstring const& n) { return mark + n == filter.value; });
+                return std::ranges::find(names, filter.value) != names.end();
             };
             switch (filter.by)
             {
             case TaskGrouping::None: return true;
-            case TaskGrouping::Project: return has(row.projects, L'+');
-            case TaskGrouping::Context: return has(row.contexts, L'@');
+            case TaskGrouping::Project: return has(row.projects);
+            case TaskGrouping::Context: return has(row.contexts);
+            case TaskGrouping::Document: return has(row.document.empty() ? std::vector<std::wstring>() : std::vector{ row.document });
             case TaskGrouping::Priority:
             case TaskGrouping::Due:
                 if (row.task.done) return false;
@@ -310,7 +307,7 @@ namespace xournal::tasks
             case TaskSort::Priority: return !row.task.priority;
             case TaskSort::Projects:
             case TaskSort::Contexts: return !SortName(row, by);
-            case TaskSort::Page: return !row.link;
+            case TaskSort::Document: return !row.link;
             case TaskSort::Due:
             case TaskSort::Created:
             case TaskSort::Completed: return !SortDate(row, by);
@@ -332,9 +329,9 @@ namespace xournal::tasks
             case TaskSort::Priority: return order(*a.task.priority, *b.task.priority);
             case TaskSort::Projects:
             case TaskSort::Contexts: return names(*SortName(a, by), *SortName(b, by));
-            case TaskSort::Page:
+            case TaskSort::Document:
             {
-                int file = names(a.link->first.native(), b.link->first.native());
+                int file = names(a.document, b.document);
                 return file ? file : order(a.link->second, b.link->second);
             }
             case TaskSort::Due:
@@ -350,6 +347,7 @@ namespace xournal::tasks
         TaskRows result;
         result.projects = projects;
         result.contexts = contexts;
+        result.documents = documents;
         for (auto const& row : rows)
         {
             if (Passes(row, filter)) result.rows.push_back(row);
@@ -381,14 +379,16 @@ namespace xournal::tasks
             size_t count = static_cast<size_t>(std::ranges::count_if(rows, [&](TaskRow const& r) { return !r.task.done && Passes(r, filter); }));
             if (count > 0) counts.push_back({ filter, count });
         };
-        for (auto const& p : projects) add(TaskGrouping::Project, L"+" + p);
+        for (auto const& p : projects) add(TaskGrouping::Project, p);
         add(TaskGrouping::Project, WithoutName(TaskGrouping::Project));
-        for (auto const& c : contexts) add(TaskGrouping::Context, L"@" + c);
+        for (auto const& c : contexts) add(TaskGrouping::Context, c);
         add(TaskGrouping::Context, WithoutName(TaskGrouping::Context));
-        for (wchar_t p = L'A'; p <= L'Z'; ++p) add(TaskGrouping::Priority, std::format(L"({})", p));
+        for (wchar_t p = L'A'; p <= L'Z'; ++p) add(TaskGrouping::Priority, PriorityName(p));
         add(TaskGrouping::Priority, WithoutName(TaskGrouping::Priority));
         for (auto name : { L"Überfällig", L"Heute", L"Morgen", L"Später" }) add(TaskGrouping::Due, name);
         add(TaskGrouping::Due, WithoutName(TaskGrouping::Due));
+        for (auto const& d : documents) add(TaskGrouping::Document, d);
+        add(TaskGrouping::Document, WithoutName(TaskGrouping::Document));
         return counts;
     }
 
@@ -400,6 +400,7 @@ namespace xournal::tasks
         case TaskGrouping::Context: return L"context";
         case TaskGrouping::Priority: return L"priority";
         case TaskGrouping::Due: return L"due";
+        case TaskGrouping::Document: return L"document";
         case TaskGrouping::None: return L"none";
         }
         return L"project";
@@ -407,7 +408,8 @@ namespace xournal::tasks
 
     TaskGrouping GroupingFromKey(std::wstring_view key)
     {
-        for (auto grouping : { TaskGrouping::Project, TaskGrouping::Context, TaskGrouping::Priority, TaskGrouping::Due, TaskGrouping::None })
+        for (auto grouping : { TaskGrouping::Project, TaskGrouping::Context, TaskGrouping::Priority, TaskGrouping::Due, TaskGrouping::Document,
+            TaskGrouping::None })
         {
             if (key == GroupingKey(grouping)) return grouping;
         }

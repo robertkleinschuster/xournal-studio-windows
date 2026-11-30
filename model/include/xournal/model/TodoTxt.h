@@ -80,28 +80,23 @@ namespace xournal
         /// kept and +from removed. Nothing changes when `from` == `to` (other projects in the text are never touched).
         std::wstring ReplaceProject(std::wstring_view description, std::optional<std::wstring> const& from,
             std::optional<std::wstring> const& to);
-        /// The edit dialog's text (shown without its first +project, which the project field shows) with the field's
-        /// project put back: where it stood in `original` (the text with it) when the words before it are unchanged,
-        /// else before the unchanged words that followed it, else at the start (it stood there) or the end. Nothing
-        /// (empty field) or a +project the text names already: the text as typed.
-        std::wstring PutProjectBack(std::wstring_view original, std::wstring_view edited,
-            std::optional<std::wstring> const& project);
-        /// A typed project name as a +project can hold it: trimmed, without leading '+', whitespace runs as '-' (a
-        /// project ends at whitespace). Nothing when empty.
+        /// The same for the context field and its @context.
+        std::wstring ReplaceContext(std::wstring_view description, std::optional<std::wstring> const& from,
+            std::optional<std::wstring> const& to);
+        /// A typed project / context name as a +project / @context can hold it: trimmed, without leading '+' / '@',
+        /// whitespace runs as '-' (a project ends at whitespace). Nothing when empty.
         std::optional<std::wstring> ProjectName(std::wstring_view typed);
+        std::optional<std::wstring> ContextName(std::wstring_view typed);
         /// The priority of an open task set (A-Z) or removed; a done task's priority is its pri: tag.
         TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority);
-        /// The text a task is edited as in the dialog: the description without due: and doc: (shown as the date and the
-        /// link); its projects stay in it.
-        std::wstring TitleText(TodoTask const& task);
-
-        /// The text an in-place edit starts with: the priority as todo.txt writes it ("(A) ", open tasks only) and the
-        /// description without the due: and doc: tags (shown apart as the due date and the link).
-        std::wstring EditText(TodoTask const& task);
-        /// The task with an edited EditText: an open task's priority read the todo.txt way ("(B) ..." sets it, no
-        /// "(X) " removes it), due: and doc: kept as they were, everything else (done, dates) unchanged. A done task's
-        /// text is taken as written (todo.txt gives done tasks no priority).
-        TodoTask WithEditText(TodoTask const& task, std::wstring_view text);
+        /// The words of a task as the app shows and edits them (todo.txt stays the file's format, the GUI sets the
+        /// rest): the description without +projects, @contexts and key:value tags (times and links read as text and
+        /// stay), single spaces. The priority is not part of it.
+        std::wstring Words(TodoTask const& task);
+        /// The task with edited Words: unchanged words keep the line as it is; otherwise the new words, then the
+        /// projects, contexts and tags in their order (a +project or @context typed into the words counts as one).
+        /// Empty words change nothing.
+        TodoTask WithWords(TodoTask const& task, std::wstring_view words);
 
         /// A date as todo.txt writes it, YYYY-MM-DD, that names a day of the calendar ("2026-02-30" is no date: it stays
         /// text of the description).
