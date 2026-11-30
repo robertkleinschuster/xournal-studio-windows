@@ -101,12 +101,13 @@ namespace xournal
         /// The priority of an open task set (A-Z) or removed; a done task's priority is its pri: tag.
         TodoTask WithPriority(TodoTask const& task, std::optional<wchar_t> priority);
         /// The words of a task as the app shows and edits them (todo.txt stays the file's format, the GUI sets the
-        /// rest): the description without +projects, @contexts and key:value tags (times and links read as text and
-        /// stay), single spaces. The priority is not part of it.
+        /// rest): the description without +projects, @contexts and the app's own tags due:, time:, doc:, pri: (other
+        /// key:value tags stay words: nothing the fields do not show is hidden), single spaces. The priority is not
+        /// part of it.
         std::wstring Words(TodoTask const& task);
         /// The task with edited Words: unchanged words keep the line as it is; otherwise the new words, then the
-        /// projects, contexts and tags in their order (a +project or @context typed into the words counts as one).
-        /// Empty words change nothing.
+        /// projects, contexts and tags in their order (a +project or @context typed into the words counts as one and is
+        /// kept once). Empty words change nothing.
         TodoTask WithWords(TodoTask const& task, std::wstring_view words);
 
         /// A date as todo.txt writes it, YYYY-MM-DD, that names a day of the calendar ("2026-02-30" is no date: it stays

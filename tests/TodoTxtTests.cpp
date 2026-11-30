@@ -110,6 +110,12 @@ namespace xournal::tests
             TodoTxt::WithWords(task, L"Blatt 4 abgeben").ToString());
         EXPECT_EQ(task.ToString(), TodoTxt::WithWords(task, L"  ").ToString()); // empty: nothing
         EXPECT_EQ(L"Neu +GET +Mathe @uni due:2026-11-20 doc:Blatt%203.xopp#p2", TodoTxt::WithWords(task, L"Neu +GET").description);
+        // Only the app's own tags are fields: other key:value tags stay words, seen and edited in place.
+        auto tagged = *TodoTxt::Parse(L"Lies Kapitel:3 +Mathe rec:1w due:2026-11-20");
+        EXPECT_EQ(L"Lies Kapitel:3 rec:1w", TodoTxt::Words(tagged));
+        EXPECT_EQ(L"Lies Kapitel:4 rec:1w +Mathe due:2026-11-20", TodoTxt::WithWords(tagged, L"Lies Kapitel:4 rec:1w").description);
+        // A project typed into the words that the task has already is kept once.
+        EXPECT_EQ(L"Neu +Mathe due:2026-11-20", TodoTxt::WithWords(tagged, L"Neu +Mathe").description);
         auto done = *TodoTxt::Parse(L"x 2026-11-10 2026-11-06 Blatt 3 pri:A");
         EXPECT_EQ(L"Blatt 3", TodoTxt::Words(done));
         EXPECT_EQ(L"x 2026-11-10 2026-11-06 Blatt 4 pri:A", TodoTxt::WithWords(done, L"Blatt 4").ToString());
@@ -126,6 +132,9 @@ namespace xournal::tests
         EXPECT_EQ(L"HÜ +Mathe @home +ET due:2026-01-01", TodoTxt::ReplaceProjects(text, { L"GET", L"Mathe" }, { L"Mathe", L"ET" }));
         EXPECT_EQ(L"HÜ @home due:2026-01-01", TodoTxt::ReplaceProjects(text, { L"GET", L"Mathe" }, {}));
         EXPECT_EQ(L"HÜ +GET +Mathe @home @uni due:2026-01-01", TodoTxt::ReplaceContexts(text, { L"home" }, { L"home", L"uni" }));
+        // A name written twice goes completely when it is taken out.
+        EXPECT_EQ(L"x y", TodoTxt::ReplaceProjects(L"+a x +a y", { L"a" }, {}));
+        EXPECT_EQ(L"x y +b", TodoTxt::ReplaceProjects(L"+a x +a y", { L"a" }, { L"b" }));
     }
 
     // The context field: as the project field, for the first @context.

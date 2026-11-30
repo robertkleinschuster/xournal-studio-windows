@@ -104,13 +104,13 @@ namespace xournal::tasks
             }
         }
 
-        // A linked document as the lists name it: its path below todo.txt's folder without extension (the folder is the
-        // project); one elsewhere by its file name.
+        // A linked document as the lists name it: its path below todo.txt's folder (the folder is the project), one
+        // elsewhere by its file name - with the extension: Blatt 3.pdf and Blatt 3.xopp lie side by side.
         std::wstring DocumentName(std::filesystem::path const& taskFile, std::filesystem::path const& document)
         {
             std::filesystem::path relative = document.lexically_relative(taskFile.parent_path());
             if (relative.empty() || *relative.begin() == L"..") relative = document.filename();
-            return relative.replace_extension().native();
+            return relative.native();
         }
 
         // A priority as the app names it (todo.txt's "(A)" is the file's notation only).
@@ -181,7 +181,15 @@ namespace xournal::tasks
             row.title = TodoTxt::SetProject(task->Title(), std::nullopt);
             if (row.title.empty()) row.title = task->Title().empty() ? task->description : task->Title();
             row.words = TodoTxt::Words(row.task);
-            if (row.words.empty()) row.words = row.title;
+            if (row.words.empty())
+            {
+                // Nothing but projects and contexts: their names (never todo.txt's notation), else the line's title.
+                for (auto const* names : { &row.projects, &row.contexts })
+                {
+                    for (auto const& name : *names) row.words += (row.words.empty() ? L"" : L", ") + name;
+                }
+                if (row.words.empty()) row.words = row.title;
+            }
             AddNames(result.projects, row.projects);
             AddNames(result.contexts, row.contexts);
             if (auto doc = task->Tag(L"doc"))

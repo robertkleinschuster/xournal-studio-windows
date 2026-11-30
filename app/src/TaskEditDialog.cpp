@@ -53,7 +53,7 @@ namespace xournal::app::TaskEditDialog
             for (auto [id, names] : { std::pair(IDC_TASK_PROJECT, &state.values.projects), std::pair(IDC_TASK_CONTEXT, &state.values.contexts) })
             {
                 HWND box = GetDlgItem(dialog, id);
-                Edit_SetCueBannerTextFocused(box, L"Keine", FALSE);
+                if (!Edit_SetCueBannerTextFocused(box, L"Keine", FALSE)) LogError("EM_SETCUEBANNER (task edit names) failed");
                 if (!SetWindowTextW(box, NamePicker::Joined(*names).c_str())) ThrowLastError("SetWindowText (task edit names)");
             }
 
@@ -87,7 +87,9 @@ namespace xournal::app::TaskEditDialog
         {
             HWND text = GetDlgItem(dialog, IDC_TASK_TEXT);
             std::wstring typed = TextOf(text);
-            if (Trim(typed).empty())
+            // Words are needed unless the task had none (a task of only projects, contexts and a date stays editable).
+            auto const* state = reinterpret_cast<State const*>(GetWindowLongPtrW(dialog, DWLP_USER));
+            if (Trim(typed).empty() && !state->values.text.empty())
             {
                 MessageBeep(MB_ICONWARNING);
                 SetFocus(text);

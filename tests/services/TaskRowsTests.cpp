@@ -75,12 +75,16 @@ namespace xournal::tests
             if (row.title == L"HÜ +Mathe @home") EXPECT_EQ(L"HÜ", row.words);
             if (row.title == L"Anrufen @phone") EXPECT_EQ(L"Anrufen", row.words);
         }
+        // Linked documents by their path below todo.txt's folder, with the extension (a PDF and its .xopp side by side).
+        TaskRows docs = TaskRows::From({ L"A doc:Blatt%203.pdf", L"B doc:Blatt%203.xopp#p2", L"C doc:Analysis/X.xopp" },
+            L"C:\\work\\todo.txt", false);
+        EXPECT_EQ((std::vector<std::wstring>{ L"Analysis\\X.xopp", L"Blatt 3.pdf", L"Blatt 3.xopp" }), docs.documents);
         TaskRows only = TaskRows::From({ L"+GET @uni", L"Rechne 2+2 und schreib an a@b.at" }, L"C:\\work\\todo.txt", false);
         ASSERT_EQ(2u, only.rows.size());
         for (auto const& row : only.rows)
         {
-            // Nothing but projects and contexts: the title stays (an empty row would say nothing).
-            if (row.line == L"+GET @uni") EXPECT_EQ(row.title, row.words);
+            // Nothing but projects and contexts: their names (an empty row would say nothing; no todo.txt notation).
+            if (row.line == L"+GET @uni") EXPECT_EQ(L"GET, uni", row.words);
             else EXPECT_EQ(L"Rechne 2+2 und schreib an a@b.at", row.words);
         }
     }

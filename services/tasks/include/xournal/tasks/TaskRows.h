@@ -32,8 +32,8 @@ namespace xournal::tasks
         std::vector<std::wstring> projects, contexts;
         std::optional<std::pair<std::filesystem::path, int>> link; // document and 0-based page (-1: none)
         std::wstring linkText;  // "Blatt 3.xopp, Seite 2"
-        std::wstring document;  // the linked document as the lists name it: below todo.txt's folder, without extension
-                                // ("Analysis\Blatt 3"); empty: none
+        std::wstring document;  // the linked document as the lists name it: its path below todo.txt's folder
+                                // ("Analysis\Blatt 3.xopp"); empty: none
     };
 
     enum class TaskGrouping { Project, Context, Priority, Due, Document, None };

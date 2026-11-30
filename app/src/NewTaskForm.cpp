@@ -42,7 +42,7 @@ namespace xournal::app
         {
             label = ChildControls::Create(parent, WC_STATICW, title, SS_CENTERIMAGE, 0);
             box = ChildControls::Create(parent, WC_EDITW, L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, id);
-            Edit_SetCueBannerTextFocused(box, L"Keine", FALSE);
+            if (!Edit_SetCueBannerTextFocused(box, L"Keine", FALSE)) LogError("EM_SETCUEBANNER (new task names) failed");
             button = ChildControls::Create(parent, WC_BUTTONW, L"\u25BE", WS_TABSTOP | BS_PUSHBUTTON, buttonId);
         };
         names(projectLabel, project, projectButton, L"Projekte:", firstId + 6, projectButtonId);

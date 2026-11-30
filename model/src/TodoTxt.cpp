@@ -228,15 +228,18 @@ namespace xournal
 
         // What the app shows apart from a task's words: +projects, @contexts and key:value tags (times and links read as
         // text and stay words, as in Title).
+        // Only the app's own tags are fields (due: date, time: its time, doc: the link, pri: a done task's priority);
+        // other key:value tags ("Kapitel:3", other apps' tags) stay words the person sees and edits.
         bool IsWordsMarkup(std::wstring_view token)
         {
             if (token.size() > 1 && (token[0] == L'+' || token[0] == L'@')) return true;
             auto tag = AsTag(token);
-            return tag && !ReadsAsText(*tag);
+            return tag && (tag->key == L"due" || tag->key == L"time" || tag->key == L"doc" || tag->key == L"pri");
         }
 
-        // The first `mark`ed word `from` replaced by `to` where it stands, removed (`to` none) or `to` added at the end
-        // (`from` not there); a `to` already there is kept once. Nothing changes when `from` == `to`.
+        // The first `mark`ed word `from` replaced by `to` where it stands (further copies of `from` removed), removed
+        // (`to` none) or `to` added (`from` not there); a `to` already there is kept once. Nothing changes when
+        // `from` == `to`.
         std::wstring ReplaceMarked(std::wstring_view description, wchar_t mark, std::optional<std::wstring> const& from,
             std::optional<std::wstring> const& to)
         {
@@ -256,7 +259,7 @@ namespace xournal
                 std::wstring replaced(description.substr(0, old->start));
                 if (to && !present) replaced += mark + *to;
                 replaced += description.substr(old->start + old->text.size());
-                return Collapse(replaced);
+                return ReplaceMarked(Collapse(replaced), mark, from, std::nullopt); // further copies of `from` go too
             }
             if (!to || present) return std::wstring(description);
             // Added after the words and the other projects/contexts, before the key:value tags (as people write them).
@@ -581,9 +584,13 @@ namespace xournal
             if (typed.empty() || typed == Words(task)) return task;
             TodoTask changed = task;
             changed.description = typed;
+            auto typedTokens = Tokens(typed);
             for (auto const& token : Tokens(task.description))
             {
-                if (IsWordsMarkup(token.text)) changed.description += L" " + std::wstring(token.text);
+                if (!IsWordsMarkup(token.text)) continue;
+                // A project or context typed into the words again is kept once.
+                bool again = std::ranges::any_of(typedTokens, [&](Token const& t) { return t.text == token.text; });
+                if (!again) changed.description += L" " + std::wstring(token.text);
             }
             return changed;
         }

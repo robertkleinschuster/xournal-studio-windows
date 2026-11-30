@@ -65,16 +65,25 @@ namespace xournal::app::NamePicker
         for (size_t i = 0; i < items.size(); ++i)
         {
             bool checked = std::ranges::find(chosen, items[i]) != chosen.end();
-            if (!AppendMenuW(menu.handle, MF_STRING | (checked ? MF_CHECKED : 0), i + 1, items[i].c_str()))
+            std::wstring label; // '&' marks a menu's access key: doubled to show itself ("R&D")
+            for (wchar_t c : items[i]) label += c == L'&' ? std::wstring(L"&&") : std::wstring(1, c);
+            if (!AppendMenuW(menu.handle, MF_STRING | (checked ? MF_CHECKED : 0), i + 1, label.c_str()))
                 ThrowLastError("AppendMenu (name picker)");
         }
         RECT anchor{};
         if (!GetWindowRect(button, &anchor)) ThrowLastError("GetWindowRect (name picker button)");
         // Below the button, right-aligned to it (it sits at the field's right end); TPMPARAMS keeps the button free.
         TPMPARAMS params{ sizeof(params), anchor };
+        SetLastError(ERROR_SUCCESS);
         UINT command = static_cast<UINT>(TrackPopupMenuEx(menu.handle, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_TOPALIGN |
             TPM_VERTICAL, anchor.right, anchor.bottom, owner, &params));
-        if (command == 0 || command > items.size()) return; // dismissed
+        if (command == 0)
+        {
+            // 0: dismissed - or failed (documented: GetLastError tells).
+            if (DWORD error = GetLastError(); error != ERROR_SUCCESS) ThrowHr("TrackPopupMenuEx (name picker)", HRESULT_FROM_WIN32(error));
+            return;
+        }
+        if (command > items.size()) return;
         std::wstring const& name = items[command - 1];
         auto found = std::ranges::find(chosen, name);
         bool removed = found != chosen.end();

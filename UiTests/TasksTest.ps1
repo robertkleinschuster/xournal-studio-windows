@@ -33,14 +33,24 @@ function At($class, $text) {
     Shot ("missing-" + ($text -replace '[^A-Za-z0-9]', '_')) | Out-Null
     throw "'$text' not found in a $class window"
 }
-function DocumentCellClick($document) {
-    # The Dokument cell of a linked task: its text (the document's name) on the screen and exactly (the explorer and
-    # the filter tree name the document too, with more around it; the hidden side pane's list is not on the screen).
-    $cell = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $document --exact --visible
-    if ($LASTEXITCODE -ne 0) { Shot 'missing-document-cell' | Out-Null; throw "no visible cell '$document'" }
-    $p = "$cell".Trim() -split ' '
-    [Inj]::ClickPixel([int]$p[0], [int]$p[1]); Start-Sleep -Milliseconds 700
-    "click the Dokument cell $document"
+function AppTitle {
+    # The app window's title (Process.MainWindowTitle may name another top-level window of the process, such as a
+    # list's label tip, and then reads empty).
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'XournalStudioWindow')
+    $window = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+    if ($null -eq $window) { return '' }
+    $window.Current.Name
+}
+function DocumentCellClick($rowText) {
+    # The Dokument cell of a linked task: the visible Dokument header's column at the row's line (the document's name
+    # is in the explorer too; the hidden side pane's list is not on the screen).
+    $header = & C:\sbx\data\uiaprobe.exe XournalStudioWindow 'Dokument' --exact --visible
+    if ($LASTEXITCODE -ne 0) { Shot 'missing-document-header' | Out-Null; throw 'no visible Dokument column header' }
+    $row = & C:\sbx\data\uiaprobe.exe XournalStudioWindow $rowText --visible
+    if ($LASTEXITCODE -ne 0) { Shot 'missing-row' | Out-Null; throw "no visible row '$rowText'" }
+    $x = [int](("$header".Trim() -split ' ')[0]); $y = [int](("$row".Trim() -split ' ')[1])
+    [Inj]::ClickPixel($x, $y); Start-Sleep -Milliseconds 700
+    "click the Dokument cell of $rowText"
 }
 function ClickAt($class, $text) { $a = At $class $text; [Inj]::ClickPixel($a[0], $a[1]); Start-Sleep -Milliseconds 700; "click $text" }
 function RightClickAt($class, $text) { $a = At $class $text; [Inj]::RightClickPixel($a[0], $a[1]); Start-Sleep -Milliseconds 700; "right-click $text" }
@@ -155,15 +165,15 @@ Invoke-Test {
     Shot '06-deleted'
 
     # 5. A click on the Dokument column of a linked task opens its document at the linked page.
-    DocumentCellClick 'Schaltungen' | Out-Null
+    DocumentCellClick 'Schaltung lesen' | Out-Null
     $opened = $false
     for ($i = 0; $i -lt 20 -and -not $opened; $i++) {
         Start-Sleep -Milliseconds 500
-        $opened = (Get-Process XournalStudio).MainWindowTitle -match 'Schaltungen'
+        $opened = (AppTitle) -match 'Schaltungen'
     }
     Shot '07-link-opened'
-    if (-not $opened) { throw "the linked document did not open (title: $((Get-Process XournalStudio).MainWindowTitle))" }
-    "link opened: $((Get-Process XournalStudio).MainWindowTitle)"
+    if (-not $opened) { throw "the linked document did not open (title: $((AppTitle)))" }
+    "link opened: $((AppTitle))"
 
     Get-Content "$out\config\errors.log" -ErrorAction SilentlyContinue | ForEach-Object { "errors.log: $_" }
 }

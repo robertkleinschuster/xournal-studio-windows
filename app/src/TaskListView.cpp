@@ -76,7 +76,7 @@ namespace xournal::app
             std::wstring text = row.words;
             auto pri = row.task.done ? row.task.Tag(L"pri") : std::optional<std::wstring>();
             if (row.task.priority) text += std::format(L"\nPriorität {}", *row.task.priority);
-            else if (pri) text += L"\nPriorität " + *pri;
+            else if (pri && pri->size() == 1 && (*pri)[0] >= L'A' && (*pri)[0] <= L'Z') text += L"\nPriorität " + *pri;
             if (!row.projects.empty()) text += L"\nProjekte: " + Joined(row.projects);
             if (!row.contexts.empty()) text += L"\nKontexte: " + Joined(row.contexts);
             if (!row.dueText.empty()) text += std::format(L"\n{} {}", row.overdue ? L"Überfällig seit" : L"Fällig", row.dueText);

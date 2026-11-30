@@ -2,6 +2,7 @@
 
 #include "MainMenu.h"
 #include "Questions.h"
+#include "NamePicker.h"
 #include "TaskEditDialog.h"
 
 #include "xournal/base/Error.h"
@@ -136,8 +137,11 @@ namespace xournal::app
             auto pri = row.task.Tag(L"pri");
             if (pri && pri->size() == 1 && (*pri)[0] >= L'A' && (*pri)[0] <= L'Z') priority = (*pri)[0];
         }
-        TaskEditDialog::Values shown{ TodoTxt::Words(row.task), priority, row.projects, row.contexts, row.task.Due(),
-            row.link.has_value() };
+        // The names as the fields read them back (a name holding ',' or ';' is listed as its parts), so a dialog saved
+        // unchanged equals what it showed and the line stays.
+        TaskEditDialog::Values shown{ TodoTxt::Words(row.task), priority,
+            TodoTxt::ProjectNames(NamePicker::Joined(row.projects)), TodoTxt::ContextNames(NamePicker::Joined(row.contexts)),
+            row.task.Due(), row.link.has_value() };
         auto rows = Read(true);
         auto values = TaskEditDialog::Show(owner, shown, rows.projects, rows.contexts, row.linkText, document.has_value());
         if (!values || *values == shown)
@@ -145,9 +149,11 @@ namespace xournal::app
             return;
         }
         TodoTask changed = TodoTxt::WithWords(row.task, values->text);
-        std::wstring description = TodoTxt::ReplaceProjects(changed.description, row.projects, values->projects);
-        description = TodoTxt::ReplaceContexts(description, row.contexts, values->contexts);
-        description = TodoTxt::SetTag(description, L"due", values->due ? std::optional(TodoTxt::FormatDate(*values->due)) : std::nullopt);
+        std::wstring description = TodoTxt::ReplaceProjects(changed.description, shown.projects, values->projects);
+        description = TodoTxt::ReplaceContexts(description, shown.contexts, values->contexts);
+        // The due date only when it changed: a due: tag the app cannot read (due:morgen) is not shown and stays.
+        if (values->due != shown.due)
+            description = TodoTxt::SetTag(description, L"due", values->due ? std::optional(TodoTxt::FormatDate(*values->due)) : std::nullopt);
         // The link kept, added (the page in view) or removed; a doc: tag the app cannot resolve is kept as it is.
         auto doc = row.task.Tag(L"doc");
         if (values->link && !doc && document)
