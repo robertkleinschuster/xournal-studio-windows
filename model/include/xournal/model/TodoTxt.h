@@ -38,14 +38,16 @@ namespace xournal
         std::optional<Date> created;
         std::wstring description;
 
-        /// The value of the first key:value tag with this key (a key starts with a letter: 10:30 is a time; a URL's
-        /// "https://..." is not a tag).
+        /// The value of the first key:value tag with this key, as todo.txt defines tags: the key = the token up to its
+        /// first colon (no whitespace, no colon, at least one character), the value = the rest (no whitespace, at least
+        /// one character; colons allowed: time:10:30). "10:30" is a tag with the key "10", "https://x" one with "https".
         std::optional<std::wstring> Tag(std::wstring_view key) const;
         /// due:YYYY-MM-DD.
         std::optional<Date> Due() const;
         /// time:HH:MM, the due time (kept apart from due: so other apps still understand the date).
         std::optional<TimeOfDay> Time() const;
-        /// The description without key:value tags (links stay), for showing.
+        /// The description without its key:value tags, for showing. A display rule, not the format's: tags a person reads
+        /// as text stay - times of day (a key that does not start with a letter: "10:30") and links ("https://...").
         std::wstring Title() const;
         /// The first project without '+' (nothing: none).
         std::optional<std::wstring> Project() const;
@@ -95,6 +97,8 @@ namespace xournal
         /// text is taken as written (todo.txt gives done tasks no priority).
         TodoTask WithEditText(TodoTask const& task, std::wstring_view text);
 
+        /// A date as todo.txt writes it, YYYY-MM-DD, that names a day of the calendar ("2026-02-30" is no date: it stays
+        /// text of the description).
         std::optional<Date> ParseDate(std::wstring_view text);
         std::wstring FormatDate(Date date);
 

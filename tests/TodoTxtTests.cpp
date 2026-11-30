@@ -77,11 +77,27 @@ namespace xournal::tests
         EXPECT_EQ(L"a doc:%C3%9C$_.xopp b", TodoTxt::SetTag(L"a doc:old b", L"doc", L"%C3%9C$_.xopp"));
     }
 
-    TEST(TodoTxt, TimesInTheTextAreNotTags)
+    // key:value as the todo.txt spec defines it: the key = up to the token's first colon (no whitespace, no colon, at
+    // least one character), the value = the rest (no whitespace, at least one character, colons allowed). A time or a
+    // link in the text is a tag by that rule; only the shown title keeps them visible (a display rule).
+    TEST(TodoTxt, TagsAreReadAsTheSpecDefinesThem)
     {
-        auto task = *TodoTxt::Parse(L"2026-11-15 Prüfung GET 10:30 Hörsaal i13 due:2026-11-20");
-        EXPECT_EQ(L"Prüfung GET 10:30 Hörsaal i13", task.Title());
-        EXPECT_FALSE(task.Tag(L"10"));
+        auto task = *TodoTxt::Parse(L"2026-11-15 Prüfung GET 10:30 Hörsaal i13 siehe https://x.at/a due:2026-11-20 time:9:05");
+        EXPECT_EQ(L"30", task.Tag(L"10"));
+        EXPECT_EQ(L"//x.at/a", task.Tag(L"https"));
+        EXPECT_EQ(L"9:05", task.Tag(L"time"));
+        EXPECT_EQ((TimeOfDay{ 9, 5 }), task.Time());
+        EXPECT_EQ(L"Prüfung GET 10:30 Hörsaal i13 siehe https://x.at/a", task.Title());
+        // No key or no value: no tag.
+        auto none = *TodoTxt::Parse(L"a :b c: d::");
+        EXPECT_FALSE(none.Tag(L""));
+        EXPECT_FALSE(none.Tag(L"c"));
+        EXPECT_EQ(L":", none.Tag(L"d"));    // key "d", value ":" (non-whitespace)
+        // Any non-whitespace key: "+p:x" is a project and a tag with the key "+p".
+        auto both = *TodoTxt::Parse(L"x +p:x @c:1");
+        EXPECT_EQ(L"x", both.Tag(L"+p"));
+        EXPECT_EQ(L"1", both.Tag(L"@c"));
+        EXPECT_EQ(L"p:x", both.Project());
     }
 
     // The in-place edit: starts with the priority and without due:/doc:, reads the priority back the todo.txt way.

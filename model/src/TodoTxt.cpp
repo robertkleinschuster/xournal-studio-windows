@@ -47,18 +47,23 @@ namespace xournal
             std::wstring_view key, value;
         };
 
-        // A key:value tag: the key starts with a letter and holds no ':'; the value is the rest of the token.
+        // A key:value tag exactly as todo.txt defines it: "key must consist of one or more non-whitespace characters, which
+        // are not colons. value must consist of non-whitespace characters. A single colon separates the key and value."
+        // (a token holds no whitespace; the key ends at its first colon, the value is the rest: time:10:30 has the value
+        // 10:30). So "10:30" is a tag with the key "10" and "https://x.at" one with the key "https".
         std::optional<TagParts> AsTag(std::wstring_view token)
         {
             size_t colon = token.find(L':');
-            if (colon == std::wstring_view::npos || colon == 0 || colon + 1 >= token.size() || !IsLetter(token[0]))
+            if (colon == std::wstring_view::npos || colon == 0 || colon + 1 >= token.size())
             {
                 return std::nullopt;
             }
             return TagParts{ token.substr(0, colon), token.substr(colon + 1) };
         }
 
-        bool IsUrl(TagParts const& tag) { return tag.value.starts_with(L"//"); }
+        // Showing only (Title), not reading: a tag the title keeps visible because a person reads it as text - a time of
+        // day ("10:30": its key does not start with a letter) or a link ("https://...": its value starts with "//").
+        bool ReadsAsText(TagParts const& tag) { return !IsLetter(tag.key[0]) || tag.value.starts_with(L"//"); }
 
         // Runs of two or more whitespace characters become one space, then the ends are trimmed (as the C# app's
         // Regex.Replace(@"\s{2,}", " ").Trim()).
@@ -188,7 +193,7 @@ namespace xournal
             {
                 if (c == L'/' && encoded.empty())
                 {
-                    encoded += L"%2F"; // "key://..." is read as a link, not as a tag (AsTag/IsUrl)
+                    encoded += L"%2F"; // "key://..." would show as a link in the title (ReadsAsText)
                     continue;
                 }
                 if (c != L'%' && c != L'#' && !IsSpace(c))
@@ -239,7 +244,7 @@ namespace xournal
         for (auto const& token : Tokens(description))
         {
             auto tag = AsTag(token.text);
-            if (tag && tag->key == key && !IsUrl(*tag))
+            if (tag && tag->key == key)
             {
                 return std::wstring(tag->value);
             }
@@ -285,7 +290,7 @@ namespace xournal
         for (auto const& token : Tokens(description))
         {
             auto tag = AsTag(token.text);
-            if (tag && !IsUrl(*tag))
+            if (tag && !ReadsAsText(*tag))
             {
                 kept += description.substr(from, token.start - from);
                 from = token.start + token.text.size();

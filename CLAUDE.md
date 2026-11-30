@@ -344,8 +344,10 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   "verwende die todo.txt begriffe"): lines are read exactly by the format rules (github.com/todotxt/todo.txt README:
   `x `/priority/dates only at the very start, one space; the description verbatim; every spec example is a unit test);
   the UI says Projekt (+), Kontext (@), Priorität, Fällig, Erstellt, Erledigt. A task's project field = its first
-  `+project`; no notes field (user chose "weglassen": one line = one task). Tag values hold no whitespace (doc: encodes
-  every whitespace as UTF-8 %XX). Optional dates: a "Fällig am:" check box enabling the date picker (user:
+  `+project`; no notes field (user chose "weglassen": one line = one task). Tags are read exactly as the spec defines
+  key:value (key = up to the first colon, any non-whitespace; "10:30" is the tag 10, "https://x" the tag https); that
+  the shown title keeps times and links is a display rule (`Title`), not the reading. Tag values hold no whitespace
+  (doc: encodes every whitespace as UTF-8 %XX). Dates must name a calendar day (2026-02-30 stays text). Optional dates: a "Fällig am:" check box enabling the date picker (user:
   `DTS_SHOWNONE`'s check box "sieht komisch aus"). **Two views** (user, 2026-11-30, "Filter + Tabelle", as sleek/
   Simpletask): the Aufgaben pane is the compact one (Gruppieren nach Projekt/Kontext/Priorität/Fälligkeit/Keine - a
   setting; a Seite column whose click opens the linked page - "wichtig"; Priorität in the context menu; Vollansicht
