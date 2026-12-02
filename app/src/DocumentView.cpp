@@ -92,7 +92,7 @@ namespace xournal::app
         surface.SetPages(std::move(specs));
         MarkCurrentPage();
         if (place) surface.GoTo(*place);
-        else surface.FitWidth();
+        else surface.ShowStart(); // no place remembered: from the top, not where the previous document was
         if (shown) shown();
     }
 
