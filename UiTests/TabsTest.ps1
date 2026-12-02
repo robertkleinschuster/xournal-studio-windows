@@ -1,7 +1,7 @@
 # Tabs in the app (Windows Sandbox / GitHub runner): two documents open in tabs (restored from the settings: the way a
 # session continues), switching with Strg+Tab keeps a stroke drawn in the first one (saved afterwards, checked in the
-# file), Strg+W closes a tab without a question when it has no changes, closing the window remembers the tabs, and a
-# tab's x closes it.
+# file), Strg+W closes a tab without a question when it has no changes, closing the window remembers the tabs, and
+# the close button before the tabs closes the shown tab.
 #   UiTests\Run-AppTest.ps1 -Test UiTests\TabsTest.ps1 -Extra <uiaprobe.exe>
 . C:\sbx\TestKit.ps1
 
@@ -93,24 +93,19 @@ Invoke-Test {
     Write-Host "settings after closing: lastFile $($saved.lastFile), openFiles $($saved.openFiles -join ', ')"
     if ($saved.lastFile -ne $fileB) { throw "lastFile is $($saved.lastFile), expected $fileB" }
 
-    # The x of a tab closes it. The x lies before the name: clicks walk left from the name's middle (a click on the
-    # shown tab's name changes nothing) until the tab is gone.
+    # The close button before the tabs closes the shown tab.
     $settings = @{ lastFile = $fileB; paneOpen = $false } | ConvertTo-Json
     [IO.File]::WriteAllText("$config\settings-native.json", $settings, (New-Object Text.UTF8Encoding($false)))
     Start-TestApp 'XournalStudio.exe'
     Start-Sleep 5
     Expect-Title 'second start' 'Zweite'
-    $tab = & C:\sbx\data\uiaprobe.exe XournalStudioWindow 'Zweite' --visible
-    if ($LASTEXITCODE -ne 0) { throw 'the tab Zweite was not found' }
-    $x, $y = "$tab".Trim() -split ' '
-    $closed = $false
-    for ($dx = 0; $dx -le 150 -and -not $closed; $dx += 4) {
-        [Inj]::ClickPixel([int]$x - $dx, [int]$y); Start-Sleep -Milliseconds 400
-        $closed = (Title) -notlike '*Zweite*'
-        if ($closed) { Write-Host "the x closed the tab, $dx px left of the name's middle" }
-    }
-    Shot '04-closed-with-x'
-    if (-not $closed) { throw 'no click before the tab name closed the tab' }
+    $button = & C:\sbx\data\uiaprobe.exe XournalStudioWindow ('Tab schlie' + [char]0xDF + 'en (Strg+W)') --exact --visible
+    if ($LASTEXITCODE -ne 0) { throw 'the close button of the tabs was not found' }
+    $x, $y = "$button".Trim() -split ' '
+    Shot '04-close-button'
+    [Inj]::ClickPixel([int]$x, [int]$y); Start-Sleep -Milliseconds 800
+    Shot '05-closed-with-button'
+    if ((Title) -like '*Zweite*') { throw "the close button did not close the tab: $(Title)" }
     Stop-TestApp
     Get-Content "$config\errors.log" -ErrorAction SilentlyContinue | ForEach-Object { "errors.log: $_" }
 }

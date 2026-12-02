@@ -253,9 +253,9 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   `/PPKID`/`/PPKHash` at the drawing's rectangle – dropped with the drawing. `/FreeText` → `<text>`, y = baseline −
   0.905 em. Undocumented formats, decoded with libfreeform's `pkdrawing.rs` and notability-goodnotes' `pencilkit.py`.
 - **Tabs** (user, 2026-11-27, "wie in einer IDE"): every open document is a tab (`TabStrip` = comctl32 tab control above the
-  pages; Strg+W, Strg+Tab, middle click, the tab's menu and its x close/switch; the x (user, 2026-12-02) is the tab's
-  image from the control's image list, before the name - a tab control has no close button and puts images there; a
-  click on it is `TCHT_ONITEMICON` and closes without selecting the tab). One WritingSurface shows one tab; the others
+  pages; Strg+W, Strg+Tab, middle click and the tab's menu close/switch; one close button left of the tabs closes the shown
+  tab - a one-button comctl32 toolbar sending `CmdCloseTab` (user, 2026-12-02, chosen over an x on every tab: a tab
+  control has no close buttons, its image sits before the name, an x after it would need owner-drawn tabs). One WritingSurface shows one tab; the others
   are parked in `DocumentSession` (ink brought into the model by `CaptureInk` only when changed, unsaved flag and view
   place kept with the tab) - the surface's undo history starts over when a tab is shown again. New/Open add a tab (a
   file already open is only shown, an untouched new document is replaced); closing asks per tab, the window asks for

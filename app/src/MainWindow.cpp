@@ -156,7 +156,7 @@ namespace xournal::app
             if (projectExplorer) projectExplorer->Refresh(); // a save changes the git colors
         };
         session->message = [this](std::wstring const& text, MessageKind kind) { Message(text, kind); };
-        tabStrip = std::make_unique<TabStrip>(window);
+        tabStrip = std::make_unique<TabStrip>(window, CmdCloseTab);
         // The todo.txt tab (when open) comes after the documents' tabs: index TabCount().
         tabStrip->chosen = [this](int tab)
         {
@@ -414,7 +414,7 @@ namespace xournal::app
         MoveWindow(pane->Window(), 0, top, paneWidth, height, TRUE);
         int documentWidth = static_cast<int>(std::max(0L, rc.right - paneWidth));
         int tabsHeight = std::min<int>(tabStrip->Height(), static_cast<int>(height));
-        MoveWindow(tabStrip->Window(), paneWidth, top, documentWidth, tabsHeight, TRUE);
+        tabStrip->Place(paneWidth, top, documentWidth, tabsHeight);
         int documentHeight = std::max(0, static_cast<int>(height) - tabsHeight);
         bool todoShown = todoTab && todoTab->IsShown();
         if (todoTab)

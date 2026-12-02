@@ -19,8 +19,9 @@ namespace xournal::app
     {
         constexpr UINT_PTR SubclassId = 1;
         constexpr UINT CloseCommand = 1, CloseOthersCommand = 2;
-        constexpr wchar_t CloseGlyph = 0xE8BB; // Segoe Fluent Icons: ChromeClose
-        constexpr int CloseSizeDip = 12;
+        constexpr int CloseBarId = 0x7AB1; // the toolbar's control id (its button sends the close command)
+        constexpr wchar_t CloseGlyph = 0xE711; // Segoe Fluent Icons: Cancel
+        constexpr int CloseSizeDip = 16;
 
         std::wstring Label(TabEntry const& tab)
         {
@@ -35,12 +36,25 @@ namespace xournal::app
         }
     }
 
-    TabStrip::TabStrip(HWND parent)
+    TabStrip::TabStrip(HWND parent, int closeCommand) : closeCommand(closeCommand)
     {
         strip = ChildControls::Create(parent, WC_TABCONTROLW, L"", WS_CLIPSIBLINGS | TCS_TOOLTIPS | TCS_FOCUSNEVER, 0);
         ChildControls::UseMessageFont(strip);
         if (!SetWindowSubclass(strip, SubclassProc, SubclassId, reinterpret_cast<DWORD_PTR>(this)))
             ThrowLastError("SetWindowSubclass (tab strip)");
+        // The button's text is its name for UI Automation and, not shown (mixed buttons), its tooltip.
+        closeBar = ChildControls::Create(parent, TOOLBARCLASSNAMEW, L"Tab", WS_CLIPSIBLINGS | TBSTYLE_FLAT | TBSTYLE_LIST |
+            TBSTYLE_TOOLTIPS | CCS_NODIVIDER | CCS_NORESIZE | CCS_NOPARENTALIGN, CloseBarId);
+        SendMessageW(closeBar, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
+        SendMessageW(closeBar, TB_SETEXTENDEDSTYLE, 0, TBSTYLE_EX_MIXEDBUTTONS);
+        TBBUTTON button{};
+        button.iBitmap = 0;
+        button.idCommand = closeCommand;
+        button.fsState = 0; // enabled once there is a tab
+        button.fsStyle = BTNS_BUTTON | BTNS_AUTOSIZE;
+        button.iString = reinterpret_cast<INT_PTR>(L"Tab schlie\u00DFen (Strg+W)");
+        if (!SendMessageW(closeBar, TB_ADDBUTTONSW, 1, reinterpret_cast<LPARAM>(&button)))
+            ThrowHr("TB_ADDBUTTONS (tab strip)", E_FAIL);
         UpdateImages();
     }
 
@@ -55,9 +69,26 @@ namespace xournal::app
         int index = ImageList_Add(next.get(), bitmap, nullptr);
         if (!DeleteObject(bitmap)) LogError("DeleteObject (tab strip bitmap) failed");
         if (index < 0) ThrowHr("ImageList_Add (tab strip)", E_FAIL);
-        TabCtrl_SetImageList(strip, next.get());
-        images = std::move(next); // the control does not own its list: the old one goes here
-        if (!InvalidateRect(strip, nullptr, TRUE)) LogError("InvalidateRect (tab strip)");
+        SendMessageW(closeBar, TB_SETBITMAPSIZE, 0, MAKELPARAM(size, size));
+        SendMessageW(closeBar, TB_SETIMAGELIST, 0, reinterpret_cast<LPARAM>(next.get()));
+        SendMessageW(closeBar, TB_AUTOSIZE, 0, 0);
+        images = std::move(next); // the toolbar does not own its list: the old one goes here
+        if (!InvalidateRect(closeBar, nullptr, TRUE)) LogError("InvalidateRect (tab strip close button)");
+    }
+
+    SIZE TabStrip::ButtonSize() const
+    {
+        RECT item{};
+        if (!SendMessageW(closeBar, TB_GETITEMRECT, 0, reinterpret_cast<LPARAM>(&item)))
+            ThrowHr("TB_GETITEMRECT (tab strip)", E_FAIL);
+        return { item.right, item.bottom };
+    }
+
+    void TabStrip::Place(int x, int y, int width, int height)
+    {
+        int button = std::min<int>(ButtonSize().cx, width);
+        if (!MoveWindow(closeBar, x, y, button, height, TRUE)) LogError("MoveWindow (tab strip close button)");
+        if (!MoveWindow(strip, x + button, y, width - button, height, TRUE)) LogError("MoveWindow (tab strip)");
     }
 
     void TabStrip::SetDarkMode(bool dark)
@@ -68,15 +99,9 @@ namespace xournal::app
         if (heightChanged) heightChanged();
     }
 
-    int TabStrip::CloseAt(POINT point) const
-    {
-        TCHITTESTINFO hit{ point, 0 };
-        int tab = TabCtrl_HitTest(strip, &hit);
-        return tab >= 0 && (hit.flags & TCHT_ONITEMICON) ? tab : -1;
-    }
-
     TabStrip::~TabStrip()
     {
+        if (closeBar && IsWindow(closeBar)) SendMessageW(closeBar, TB_SETIMAGELIST, 0, 0);
         if (strip && IsWindow(strip) && !RemoveWindowSubclass(strip, SubclassProc, SubclassId))
             LogError("RemoveWindowSubclass (tab strip)");
     }
@@ -85,7 +110,7 @@ namespace xournal::app
     {
         RECT rc{ 0, 0, 100, 0 };
         TabCtrl_AdjustRect(strip, TRUE, &rc); // the display area of an empty rectangle: its height is the strip's
-        return rc.bottom - rc.top;
+        return std::max<int>(rc.bottom - rc.top, ButtonSize().cy);
     }
 
     void TabStrip::Set(std::vector<TabEntry> const& tabs, int active)
@@ -101,9 +126,8 @@ namespace xournal::app
                 if (!TabCtrl_DeleteAllItems(strip)) ThrowHr("TCM_DELETEALLITEMS", E_FAIL);
                 for (size_t i = 0; i < tabs.size(); ++i)
                 {
-                    TCITEMW item{ TCIF_TEXT | TCIF_IMAGE };
+                    TCITEMW item{ TCIF_TEXT };
                     item.pszText = const_cast<LPWSTR>(L"");
-                    item.iImage = 0; // the x
                     if (TabCtrl_InsertItem(strip, static_cast<int>(i), &item) == -1) ThrowHr("TCM_INSERTITEM", E_FAIL);
                 }
             }
@@ -115,6 +139,7 @@ namespace xournal::app
                 if (!TabCtrl_SetItem(strip, static_cast<int>(i), &item)) ThrowHr("TCM_SETITEM", E_FAIL);
             }
             shown = tabs;
+            SendMessageW(closeBar, TB_ENABLEBUTTON, closeCommand, MAKELPARAM(!tabs.empty(), 0));
             if (heightChanged) heightChanged(); // the row is as high as its tabs
         }
         if (TabCtrl_GetCurSel(strip) != active) TabCtrl_SetCurSel(strip, active);
@@ -122,6 +147,26 @@ namespace xournal::app
 
     bool TabStrip::OnNotify(NMHDR const& header, LRESULT& result)
     {
+        if (header.hwndFrom == closeBar)
+        {
+            // Dark: the toolbar's own custom draw colors (as the panes' toolbars).
+            if (!darkMode || header.code != NM_CUSTOMDRAW) return false;
+            auto& draw = const_cast<NMTBCUSTOMDRAW&>(reinterpret_cast<NMTBCUSTOMDRAW const&>(header));
+            result = CDRF_DODEFAULT;
+            if (draw.nmcd.dwDrawStage == CDDS_PREPAINT)
+            {
+                SetDCBrushColor(draw.nmcd.hdc, DarkColors::Background);
+                if (!FillRect(draw.nmcd.hdc, &draw.nmcd.rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH))))
+                    LogError("FillRect (dark tab strip close button)");
+                result = CDRF_NOTIFYITEMDRAW;
+            }
+            else if (draw.nmcd.dwDrawStage == CDDS_ITEMPREPAINT)
+            {
+                draw.clrHighlightHotTrack = DarkColors::Selected;
+                result = TBCDRF_USECDCOLORS | TBCDRF_HILITEHOTTRACK;
+            }
+            return true;
+        }
         if (header.hwndFrom != strip && header.hwndFrom != reinterpret_cast<HWND>(TabCtrl_GetToolTips(strip))) return false;
         result = 0;
         switch (header.code)
@@ -173,25 +218,6 @@ namespace xournal::app
     LRESULT CALLBACK TabStrip::SubclassProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data)
     {
         auto* self = reinterpret_cast<TabStrip*>(data);
-        // The x of a tab: pressed and released on it, the tab closes; the press does not select the tab.
-        if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK)
-        {
-            self->closePressed = self->CloseAt({ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-            if (self->closePressed >= 0)
-            {
-                SetCapture(hwnd);
-                return 0;
-            }
-        }
-        if (message == WM_LBUTTONUP && self->closePressed >= 0)
-        {
-            int pressed = std::exchange(self->closePressed, -1);
-            if (!ReleaseCapture()) LogError("ReleaseCapture (tab strip)");
-            if (self->CloseAt({ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) }) == pressed && self->closeRequested)
-                self->closeRequested(pressed);
-            return 0;
-        }
-        if (message == WM_CAPTURECHANGED) self->closePressed = -1;
         if (message == WM_MBUTTONUP)
         {
             // A middle click closes the tab under the pointer, as in browsers and IDEs.
