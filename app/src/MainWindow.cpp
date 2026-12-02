@@ -839,6 +839,7 @@ namespace xournal::app
         pane->SetDarkMode(dark);
         linkHover->SetDarkMode(dark);
         pagesPane->SetDarkMode(dark);
+        tabStrip->SetDarkMode(dark);
         UpdateStatus();
         if (!RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN))
             LogError("RedrawWindow (dark mode)");
