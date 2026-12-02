@@ -9,6 +9,7 @@
 
 #include "xournal/model/Geometry.h"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -85,6 +86,9 @@ namespace xournal::pdftext
         std::unique_ptr<Impl> impl;
     };
 
+    /// The four corners of something a page draws, in shown coordinates.
+    using Quad = std::array<Point, 4>;
+
     /// The range from one character to another, both included, in either order.
     CharRange RangeBetween(int a, int b);
 
@@ -103,6 +107,11 @@ namespace xournal::pdftext
         Size PageSize(int page) const;
         /// Ink annotations and, optionally, consecutive stroked segments in shown page coordinates.
         std::vector<std::vector<Point>> PenPaths(int page, bool joinSegments = true) const;
+
+        /// Where the page draws pictures: the corners of every image (image XObjects and inline images, also those
+        /// inside form XObjects), in drawing order. Stencil masks are left out: they have no colors of their own
+        /// (painted in the current color, like a glyph). Clipping is not applied.
+        std::vector<Quad> Pictures(int page) const;
 
         /// The page's text with character boxes; empty for a page without text (e.g. scanned).
         PageText Text(int page) const;

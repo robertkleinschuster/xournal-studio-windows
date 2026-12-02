@@ -250,6 +250,58 @@ namespace xournal::pdftext
         return paths;
     }
 
+    namespace
+    {
+        // `toPage`: from the space `object` is drawn in to the page's user space (a form's objects are placed by the
+        // form object's matrix).
+        void CollectPictures(LoadedPage const& open, FPDF_PAGEOBJECT object, Matrix const& toPage, std::vector<Quad>& pictures)
+        {
+            int type = FPDFPageObj_GetType(object);
+            if (type != FPDF_PAGEOBJ_IMAGE && type != FPDF_PAGEOBJ_FORM) return;
+            FS_MATRIX m{};
+            if (!FPDFPageObj_GetMatrix(object, &m)) ThrowInvalidData("PDF pictures: an object's matrix cannot be read");
+            Matrix placed = Matrix{ m.a, m.b, m.c, m.d, m.e, m.f } * toPage;
+            if (type == FPDF_PAGEOBJ_FORM)
+            {
+                int count = FPDFFormObj_CountObjects(object);
+                if (count < 0) ThrowInvalidData("PDF pictures: a form's objects cannot be counted");
+                for (int i = 0; i < count; ++i)
+                {
+                    auto child = FPDFFormObj_GetObject(object, static_cast<unsigned long>(i));
+                    if (!child) ThrowInvalidData("PDF pictures: a form's object cannot be read");
+                    CollectPictures(open, child, placed, pictures);
+                }
+                return;
+            }
+            // A stencil mask: one bit per pixel and no color space.
+            FPDF_IMAGEOBJ_METADATA data{};
+            if (FPDFImageObj_GetImageMetadata(object, open.page, &data) && data.bits_per_pixel == 1 &&
+                data.colorspace == FPDF_COLORSPACE_UNKNOWN)
+                return;
+            // An image fills the unit square of its own space.
+            Quad quad;
+            constexpr std::array<Point, 4> corners{ Point{ 0, 0 }, Point{ 1, 0 }, Point{ 1, 1 }, Point{ 0, 1 } };
+            for (size_t i = 0; i < corners.size(); ++i)
+            {
+                Point p = placed.Apply(corners[i]);
+                if (!std::isfinite(p.x) || !std::isfinite(p.y)) return;
+                quad[i] = open.frame.FromUserSpace(p.x, p.y);
+            }
+            pictures.push_back(quad);
+        }
+    }
+
+    std::vector<Quad> TextDocument::Pictures(int page) const
+    {
+        if (page < 0 || page >= impl->pages) ThrowInvalidData(std::format("PDF pictures: page {} of {}", page + 1, impl->pages));
+        std::lock_guard lock(PdfiumLock());
+        LoadedPage open(impl->doc, page);
+        std::vector<Quad> pictures;
+        for (int i = 0, count = FPDFPage_CountObjects(open.page); i < count; ++i)
+            CollectPictures(open, FPDFPage_GetObject(open.page, i), Matrix{}, pictures);
+        return pictures;
+    }
+
     PageText TextDocument::Text(int page) const
     {
         if (page < 0 || page >= impl->pages) ThrowInvalidData(std::format("PDF text: page {} of {}", page + 1, impl->pages));

@@ -12,6 +12,8 @@
 // Memory copies are let go once uploaded; tiles outside the drawn area and pages far from the view give their bitmaps
 // back. The PDF's navigation (outline, links: pdf::PdfNavigation) is read from the same bytes on the render thread
 // (40-50 ms for 500 pages) for the outline pane and links.
+// Dark paper reverses the page's luma when drawing; the page's pictures keep their colors: where they lie is read with
+// PDFium (pdftext::TextDocument::Pictures) on the render thread, once per page, when a page is first drawn dark.
 //
 // Threads: render jobs share only the loaded PDF (Source: no UI objects); this object and its Direct2D bitmaps live on
 // the UI thread and are reached from a job only through a weak pointer in the work it posts back - so a job never owns
@@ -25,6 +27,7 @@
 #include "xournal/model/Geometry.h"
 #include "xournal/pdf/PdfNavigation.h"
 #include "xournal/pdf/RenderTiles.h"
+#include "xournal/pdftext/PdfText.h"
 
 #include <d2d1_1.h>
 
@@ -98,6 +101,13 @@ namespace xournal::app
             std::atomic<bool> failed = false;
 
             winrt::Windows::Data::Pdf::PdfDocument Document() const;
+            /// Where a page draws pictures, as fractions of the shown page; nothing when they cannot be read (logged).
+            /// Render thread only.
+            std::vector<DarkPdf::Quad> Pictures(int pdfPage);
+
+        private:
+            std::shared_ptr<pdftext::TextDocument const> pictureSource; // PDFium's view of `data`, opened on first use
+            bool pictureSourceTried = false;
         };
 
         // The sharp tiles of a page at one zoom: rendered ones and those on their way, by index in the grid.
@@ -117,13 +127,18 @@ namespace xournal::app
             Tiles placeholder;            // the zoom before, until the new zoom's tiles are there
             bool failed = false;          // the page could not be rendered (logged; not asked again)
             std::set<int> pages;          // document pages showing this PDF page
+            bool picturesAsked = false;
+            std::vector<DarkPdf::Quad> pictures;          // fractions of the page; empty: none (or not read yet)
+            Microsoft::WRL::ComPtr<ID2D1Geometry> keep;   // the pictures in page units
         };
 
         void RequestPreview(int page, PageKey key, PixelSize size);
+        void RequestPictures(int page, PageKey key);
         void RequestTile(int page, PageKey key, float pixelsPerUnit, int index, pdf::PixelRect pixels, int rank);
         void DropTiles(Tiles& tiles, std::set<int> const& indices);
         void DropTiles(Tiles& tiles);
-        void DrawTiles(ID2D1DeviceContext* dc, Tiles& tiles, D2D1_SIZE_F size, bool shrunk, D2D1_RECT_F area, bool dark);
+        void DrawTiles(ID2D1DeviceContext* dc, Tiles& tiles, D2D1_SIZE_F size, bool shrunk, D2D1_RECT_F area, bool dark,
+            ID2D1Geometry* keep);
         std::uint64_t NextRequest();
         /// Draws the pages again once per batch of arrived renders (UI thread).
         void Ready(PageKey const& key);

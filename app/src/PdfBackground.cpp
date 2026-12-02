@@ -30,7 +30,7 @@ namespace xournal::app
         // bitmap is let go (false) and rendered again. 1:1 on the pixel grid: plain sampling; shrunk (a placeholder of
         // a higher zoom): high-quality cubic, which prefilters (no aliasing of fine lines); enlarged: linear.
         bool DrawPart(ID2D1DeviceContext* dc, std::unique_ptr<DrawableBitmap>& bitmap, D2D1_RECT_F dest, bool shrunk,
-            DarkPdf::Drawing* darkDrawing)
+            DarkPdf::Drawing* darkDrawing, ID2D1Geometry* keep)
         {
             if (!bitmap) return false;
             ID2D1Bitmap* uploaded = bitmap->On(dc);
@@ -40,7 +40,7 @@ namespace xournal::app
                 return false;
             }
             auto interpolation = shrunk ? D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC : D2D1_INTERPOLATION_MODE_LINEAR;
-            if (darkDrawing) darkDrawing->Draw(dc, uploaded, dest, interpolation);
+            if (darkDrawing) darkDrawing->Draw(dc, uploaded, dest, interpolation, keep);
             else dc->DrawBitmap(uploaded, dest, 1.0f, interpolation);
             return true;
         }
@@ -63,6 +63,37 @@ namespace xournal::app
     {
         std::scoped_lock guard(lock);
         return document;
+    }
+
+    std::vector<DarkPdf::Quad> PdfBackground::Source::Pictures(int pdfPage)
+    {
+        std::shared_ptr<std::vector<std::uint8_t> const> bytes;
+        {
+            std::scoped_lock guard(lock);
+            bytes = data;
+        }
+        if (!bytes) return {};
+        try
+        {
+            if (!pictureSourceTried)
+            {
+                pictureSourceTried = true;
+                if (pdftext::Available()) pictureSource = std::make_shared<pdftext::TextDocument const>(*bytes);
+                else LogError(std::format("pdf background: pictures are shown in dark colors too ({})", pdftext::UnavailableReason()));
+            }
+            if (!pictureSource) return {};
+            auto pictures = pictureSource->Pictures(pdfPage);
+            Size shown = pictureSource->PageSize(pdfPage);
+            if (!(shown.width > 0) || !(shown.height > 0)) return {};
+            for (auto& quad : pictures)
+                for (auto& corner : quad) corner = { corner.x / shown.width, corner.y / shown.height };
+            return pictures;
+        }
+        catch (...)
+        {
+            LogException(std::format("pdf background: the pictures of page {} (shown in dark colors too)", pdfPage + 1));
+            return {};
+        }
     }
 
     PdfBackground::PdfBackground(RenderQueue& queue, std::uint64_t generation, std::function<void(std::set<int> const&)> ready)
@@ -166,6 +197,18 @@ namespace xournal::app
         entry.pages.insert(page);
         float s = pixelsPerUnit;
         bool asking = !entry.failed && !source->failed;
+        ID2D1Geometry* keep = nullptr;
+        if (dark)
+        {
+            if (asking && !entry.picturesAsked) RequestPictures(page, key);
+            if (!entry.keep && !entry.pictures.empty())
+            {
+                Microsoft::WRL::ComPtr<ID2D1Factory> factory;
+                dc->GetFactory(&factory);
+                entry.keep = DarkPdf::Geometry(factory.Get(), entry.pictures, size.width, size.height);
+            }
+            keep = entry.keep.Get();
+        }
 
         // Reuse the previous grid when returning to its zoom. In-flight work still belongs to its original request.
         if (entry.tiles.pixelsPerUnit != s)
@@ -194,17 +237,17 @@ namespace xournal::app
         bool complete = std::ranges::all_of(needed, [&](int index) { return entry.tiles.done.contains(index); });
         if (complete)
         {
-            DrawTiles(dc, entry.tiles, size, false, area, dark);
+            DrawTiles(dc, entry.tiles, size, false, area, dark, keep);
             complete = std::ranges::all_of(needed, [&](int index) { return entry.tiles.done.contains(index); });
         }
         if (!complete)
         {
             DrawPart(dc, entry.preview, { 0, 0, size.width, size.height }, entry.previewWidth > size.width * s,
-                dark ? &darkDrawing : nullptr);
+                dark ? &darkDrawing : nullptr, keep);
             float oldScale = entry.placeholder.pixelsPerUnit;
             if (!entry.preview || oldScale * size.width >= entry.previewWidth)
-                DrawTiles(dc, entry.placeholder, size, oldScale > s, area, dark);
-            DrawTiles(dc, entry.tiles, size, false, area, dark);
+                DrawTiles(dc, entry.placeholder, size, oldScale > s, area, dark, keep);
+            DrawTiles(dc, entry.tiles, size, false, area, dark, keep);
             // For a small page the sharp render is already cheap. For larger pages, render one fixed preview only
             // when the old tiles do not cover the drawn area. A zoom change never resubmits that preview.
             float previewScale = static_cast<float>(PreviewSide) / std::max(size.width, size.height);
@@ -232,7 +275,8 @@ namespace xournal::app
             entry.placeholder = {};
     }
 
-    void PdfBackground::DrawTiles(ID2D1DeviceContext* dc, Tiles& tiles, D2D1_SIZE_F size, bool shrunk, D2D1_RECT_F area, bool dark)
+    void PdfBackground::DrawTiles(ID2D1DeviceContext* dc, Tiles& tiles, D2D1_SIZE_F size, bool shrunk, D2D1_RECT_F area, bool dark,
+        ID2D1Geometry* keep)
     {
         if (tiles.done.empty()) return;
         float k = tiles.pixelsPerUnit;
@@ -242,7 +286,7 @@ namespace xournal::app
             pdf::PixelRect r = grid.Rect(index);
             D2D1_RECT_F dest{ r.left / k, r.top / k, r.right / k, r.bottom / k };
             if (dest.left < area.right && dest.right > area.left && dest.top < area.bottom && dest.bottom > area.top)
-                DrawPart(dc, bitmap, dest, shrunk, dark ? &darkDrawing : nullptr);
+                DrawPart(dc, bitmap, dest, shrunk, dark ? &darkDrawing : nullptr, keep);
         }
         std::erase_if(tiles.done, [](auto const& tile) { return !tile.second; }); // let go after a device change: asked again
     }
@@ -283,6 +327,32 @@ namespace xournal::app
             if (!pages.empty()) self->ready(pages);
         };
         if (!UiQueue::Post("pdf pages ready", redraw)) redraw();
+    }
+
+    void PdfBackground::RequestPictures(int page, PageKey key)
+    {
+        int pdfPage = std::get<0>(key);
+        rendered.at(key).picturesAsked = true;
+        std::weak_ptr<PdfBackground> weak = weak_from_this(); // locked only on the UI thread
+        queue.Submit(NextRequest(), page, std::format("read the pictures of PDF page {}", pdfPage + 1),
+            [weak, source = source, key, pdfPage](PdfPageRenderer&)
+        {
+            if (weak.expired()) return;
+            bool loaded = source->Document() != nullptr;
+            auto pictures = std::make_shared<std::vector<DarkPdf::Quad> const>(
+                loaded ? source->Pictures(pdfPage) : std::vector<DarkPdf::Quad>{});
+            UiQueue::Post("pdf page pictures read", [weak, key, loaded, pictures]
+            {
+                auto self = weak.lock();
+                if (!self) return;
+                auto it = self->rendered.find(key);
+                if (it == self->rendered.end()) return;
+                if (!loaded) it->second.picturesAsked = false; // asked again once the PDF is there
+                if (pictures->empty()) return;
+                it->second.pictures = *pictures;
+                self->Ready(key);
+            });
+        }, -2); // before the page's preview and tiles: they are drawn with the pictures known
     }
 
     void PdfBackground::RequestPreview(int page, PageKey key, PixelSize size)
@@ -414,7 +484,13 @@ namespace xournal::app
                 try
                 {
                     bitmap = renderer.RenderThumbnail(document.GetPage(static_cast<UINT>(pdfPage)), width, height, false);
-                    if (dark) DarkPdf::Recolor(*bitmap);
+                    if (dark)
+                    {
+                        auto pictures = source->Pictures(pdfPage);
+                        for (auto& quad : pictures)
+                            for (auto& corner : quad) corner = { corner.x * bitmap->width, corner.y * bitmap->height };
+                        DarkPdf::Recolor(*bitmap, pictures);
+                    }
                 }
                 catch (...)
                 {

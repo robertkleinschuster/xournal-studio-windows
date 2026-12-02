@@ -213,6 +213,15 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
 
 - **PDF backgrounds:** rendered by `PdfPageRenderer` with `IPdfRendererNative` on the app's own D3D11 device and loaded
   from memory (why: global CLAUDE.md, Windows.Data.Pdf – the static-device exit hang and the open file).
+- **Dark mode, PDF pages** (user, 2026-12-02: "im dark mode sollen bilder im PDF nicht invertiert werden"): the rendered
+  page's luma is reversed when drawn (`DarkPdf`: a Direct2D color matrix on screen, `Recolor` for thumbnails); the
+  page's pictures keep their colors. Windows.Data.Pdf does not tell where they are, so PDFium does
+  (`pdftext::TextDocument::Pictures`: image objects, also inside form XObjects, placed by the form object's matrix –
+  unit-tested; stencil masks = 1 bit without color space are no pictures, they are painted like glyphs). The same
+  bitmap is drawn once more in a layer masked by the pictures' geometry. Known limits: clip paths are not applied, a
+  picture with a soft mask shows the light paper in its transparent parts, a scanned page (one page-sized image)
+  stays light, text drawn over a picture keeps its original color there. PDF pictures on a page (`<teximage>`) are
+  still reversed as a whole.
 - **Errors always land in `%LOCALAPPDATA%\XournalStudioForWindows\errors.log`**; the detailed log only with
   `XOURNAL_STUDIO_LOG` (InkPages' lines in `<log>.inkpages.log`). Settings: `settings-native.json` there (never the C#
   app's `settings.json`).

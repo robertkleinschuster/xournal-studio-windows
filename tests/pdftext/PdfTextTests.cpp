@@ -255,6 +255,64 @@ namespace xournal::tests
         EXPECT_EQ(page->Text(page->WordAt(*hit)), L"Gedreht");
     }
 
+    TEST(PdfText, PicturesWithTheirCornersAlsoInsideFormsButNoStencilMasks)
+    {
+        TextPdf t;
+        auto image = [&](bool mask) {
+            auto stream = t.pdf.newStream(mask ? std::string("\x80\x40", 2) : std::string(12, '\x7f'));
+            auto dict = stream.getDict();
+            dict.replaceKey("/Type", QPDFObjectHandle::newName("/XObject"));
+            dict.replaceKey("/Subtype", QPDFObjectHandle::newName("/Image"));
+            dict.replaceKey("/Width", QPDFObjectHandle::newInteger(2));
+            dict.replaceKey("/Height", QPDFObjectHandle::newInteger(2));
+            dict.replaceKey("/BitsPerComponent", QPDFObjectHandle::newInteger(mask ? 1 : 8));
+            if (mask) dict.replaceKey("/ImageMask", QPDFObjectHandle::newBool(true));
+            else dict.replaceKey("/ColorSpace", QPDFObjectHandle::newName("/DeviceRGB"));
+            return stream;
+        };
+        auto picture = image(false);
+        // A form with a matrix of its own (x 2, moved by 10, 20) drawing the picture 30 x 40 at (5, 5).
+        auto form = t.pdf.newStream("q 30 0 0 40 5 5 cm /Im Do Q\n");
+        auto formDict = form.getDict();
+        formDict.replaceKey("/Type", QPDFObjectHandle::newName("/XObject"));
+        formDict.replaceKey("/Subtype", QPDFObjectHandle::newName("/Form"));
+        formDict.replaceKey("/BBox", QPDFObjectHandle::newArray(QPDFObjectHandle::Rectangle(0, 0, 100, 100)));
+        formDict.replaceKey("/Matrix", QPDFObjectHandle::parse("[2 0 0 2 10 20]"));
+        formDict.replaceKey("/Resources", QPDFObjectHandle::parse("<< /XObject << >> >>"));
+        formDict.getKey("/Resources").getKey("/XObject").replaceKey("/Im", picture);
+
+        auto page = t.AddPage("q 100 0 0 50 72 700 cm /Im Do Q\n"          // the picture, 100 x 50 at (72, 700)
+                              "q 0 g 20 0 0 20 300 700 cm /Mask Do Q\n"    // a stencil mask: no picture
+                              "q 1 0 0 1 200 300 cm /Fm Do Q\n"            // the form, moved by (200, 300)
+                              "0.5 g 72 72 100 100 re f\n");               // a filled rectangle: no picture
+        auto xobjects = QPDFObjectHandle::newDictionary();
+        xobjects.replaceKey("/Im", picture);
+        xobjects.replaceKey("/Mask", image(true));
+        xobjects.replaceKey("/Fm", form);
+        page.getKey("/Resources").replaceKey("/XObject", xobjects);
+
+        TextDocument doc(t.Bytes());
+        auto pictures = doc.Pictures(0);
+        ASSERT_EQ(pictures.size(), 2u);
+        auto expectBox = [](Quad const& quad, double left, double top, double right, double bottom) {
+            double x0 = quad[0].x, x1 = x0, y0 = quad[0].y, y1 = y0;
+            for (auto p : quad)
+            {
+                x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
+                y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+            }
+            EXPECT_NEAR(x0, left, 0.01);
+            EXPECT_NEAR(y0, top, 0.01);
+            EXPECT_NEAR(x1, right, 0.01);
+            EXPECT_NEAR(y1, bottom, 0.01);
+        };
+        // Shown coordinates: y from the top of the 842 pt page.
+        expectBox(pictures[0], 72, 842 - 750, 172, 842 - 700);
+        // In the form: (5, 5)-(35, 45), x 2 + (10, 20) = (20, 30)-(80, 110), moved by (200, 300).
+        expectBox(pictures[1], 220, 842 - 410, 280, 842 - 330);
+        EXPECT_TRUE(TextDocument(SamplePdf()).Pictures(0).empty());
+    }
+
     TEST(PdfText, AnOpenPageKeepsItsDocument)
     {
         std::unique_ptr<TextPage> page;
