@@ -72,6 +72,7 @@ namespace xournal::app
         t.paste = L"Einfügen (Strg+V)";
         t.duplicate = L"Auswahl duplizieren (Strg+D)";
         t.deleteSelection = L"Auswahl löschen (Entf)";
+        t.recolor = L"Farbe der ausgewählten Striche";
         t.undo = L"Rückgängig (Strg+Z)";
         t.redo = L"Wiederholen (Strg+Y)";
         t.color = L"Farbe";

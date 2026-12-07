@@ -11,6 +11,22 @@ namespace xournal::app
     namespace
     {
         Matrix MatrixOf(inkpages::Affine const& a) { return { a.m11, a.m12, a.m21, a.m22, a.dx, a.dy }; }
+
+        // The stroke's color as the ink has it now (Auswahl -> Farbe): its red, green and blue with the alpha as read (a
+        // highlighter keeps its transparency); unchanged, the attribute exactly as it was read.
+        void WriteColor(XmlElement& element, std::optional<std::wstring> const& loadedText, Color loaded,
+            inkpages::InkStroke const& stroke)
+        {
+            auto c = stroke.DrawingAttributes().Color();
+            Color now{ loaded.a, c.R, c.G, c.B };
+            if (now == loaded)
+            {
+                if (loadedText) element.SetAttribute(L"color", *loadedText);
+                else element.RemoveAttribute(L"color");
+                return;
+            }
+            element.SetAttribute(L"color", FormatColor(now));
+        }
     }
 
     std::vector<inkpages::KeyedStroke> PageInkBridge::Load(int page)
@@ -28,7 +44,9 @@ namespace xournal::app
         for (auto const& record : pages[page]->Ink().ReadStrokes())
         {
             StrokeId key = nextId++;
-            keyed[key] = { record.element, record.element->Value(), page };
+            auto colorText = record.element->Attribute(L"color");
+            keyed[key] = { record.element, record.element->Value(), record.ink.look.color,
+                colorText ? std::optional<std::wstring>(*colorText) : std::nullopt, page };
             held->ids.push_back(key);
             attached.push_back({ key, record.element });
             strokes.push_back({ InkConvert::ToInkStroke(record.ink), key, {} });
@@ -68,6 +86,7 @@ namespace xournal::app
                 {
                     Strokes::Transform(*k.element, MatrixOf(s.transform));
                 }
+                WriteColor(*k.element, k.loadedColorText, k.loadedColor, s.stroke);
                 held.ids.push_back(key);
             }
             else
@@ -83,6 +102,7 @@ namespace xournal::app
                 auto const& element = copy->second.second;
                 element->SetValue(k.loadedCoordinates);
                 Strokes::Transform(*element, MatrixOf(s.transform));
+                WriteColor(*element, k.loadedColorText, k.loadedColor, s.stroke);
                 held.ids.push_back(copy->second.first);
             }
         }

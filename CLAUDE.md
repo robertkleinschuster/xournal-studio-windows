@@ -90,7 +90,9 @@ long formulas in several colors. For open pen/UI design questions, propose how O
   recycle bin / Später). New documents are named like Xournal++ (`%F-Notiz-%H-%M`) or after their PDF.
 - **One selection tool** (user, 2026-11-15): Auswählen = lasso or rectangle for strokes, pictures and texts; selected,
   pasted and duplicated content is handled the same way: move, scale (corner handles only, proportional, stroke width
-  unchanged), duplicate, cut/copy, delete; across pages with auto-scroll, one undo step per drag. After paste/duplicate
+  unchanged), duplicate, cut/copy, delete, recolor (user, 2026-12-07: the toolbar's "Farbe der ausgewählten Striche" with
+  the pen palette; strokes only, highlighters keep their transparency; a loaded stroke keeps its element, only its
+  `color` attribute changes - `PageInkBridge`); across pages with auto-scroll, one undo step per drag. After paste/duplicate
   the Auswählen tool stays active.
 - **Eraser** (user, 2026-11-16/17/18): one eraser tool and the toggle "Ganze Striche radieren" (off by default: the
   eraser erases exactly – what is inside the circle disappears, cut where the ink's edge meets the circle; radius
@@ -422,7 +424,7 @@ code). In short: `base ← model ← io ← pdf, pdftext, search, import, servic
   144 DPI), so layout that only fits at 150 % shows up there (what else the runner offers: global CLAUDE.md).
 - Tests: `InkRoundTripTest`, `DocumentFlowsTest`, `PagesFlowTest`, `PagesPaneTest`, `PdfNavigationTest`,
   `PdfTextSelectTest` (a generated PDF: double click = word on the clipboard, a drag = a piece, a drag on ink = lasso),
-  `TextToolTest`, `ClipboardTest`, `TasksTest`, `TodoViewTest` (the todo.txt tab), `RecoveryTest`, `ExplorerTest` (+ `New-TestRepository.ps1`: a bare
+  `TextToolTest`, `ClipboardTest`, `RecolorTest` (selected ink to red: the file's colors, undo), `TasksTest`, `TodoViewTest` (the todo.txt tab), `RecoveryTest`, `ExplorerTest` (+ `New-TestRepository.ps1`: a bare
   upstream `remote.git` two commits ahead and one local commit – the sync button's counts; restore, cut/copy/paste),
   `InstallerTest` (the installer, sandbox only). A test declares extra files in a `# Data: examples\X.pdf` line
   (`UiTests\TestData.ps1`, used by both runners); `examples\Schaltungen.*` always comes along. Scripts dot-source

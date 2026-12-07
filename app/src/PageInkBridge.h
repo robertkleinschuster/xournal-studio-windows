@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -78,6 +79,8 @@ namespace xournal::app
         {
             XmlElementPtr element;
             std::wstring loadedCoordinates;
+            Color loadedColor;                            // as read (the ink's color while unchanged)
+            std::optional<std::wstring> loadedColorText;  // the attribute as written (a named color of old files stays)
             int page = 0;
         };
 
