@@ -49,11 +49,16 @@ namespace xournal::app
         /// Removes a page (cannot be undone: the caller asks first; the last page stays). False: nothing removed.
         bool RemovePage(int index);
         int PageCount() const;
+        /// Sets the paper style of page `index` (a solid background; not undoable, as page inserts) and draws it again.
+        /// False: the page has no solid background (a PDF page or a picture), nothing changed.
+        bool SetPaperStyle(int index, BackgroundStyle style);
         /// The page's size and paper, for a new page like it.
         std::shared_ptr<XoppPage> PageAt(int index) const;
         /// The page list changed (a page inserted, removed or moved): the document has changes the ink history does not
         /// know.
         std::function<void()> pagesChanged;
+        /// A page's paper changed (SetPaperStyle): the document has changes the ink history does not know.
+        std::function<void(int page)> paperChanged;
         /// A document is shown (thumbnails start over).
         std::function<void()> shown;
         /// An edit (or its undo/redo) changed these pages' content (InkPages' contentChanged).

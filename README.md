@@ -174,9 +174,11 @@ the window's parts to feature classes:
   paste the clipboard's PNG or CF_DIB representation.
   The dropdown offers transparent or white backing and an optional border. After pasting, the app activates
   Auswählen so the new object can be moved immediately.
-- `PdfExportCommand` (Datei -> Als PDF exportieren with the pdf module), `PageCommands` (Seite einfügen: a graph page of
-  the size of the page in view after it; Seite löschen: asked, cannot be undone, the last page stays; Seite nach oben /
-  nach unten: one place, the view follows). Page operations keep the ink's undo history (InkPages'
+- `PdfExportCommand` (Datei -> Als PDF exportieren with the pdf module), `PageCommands` (Seite einfügen: a page of
+  the size and paper style of the page in view after it, graph after a PDF page; Seite löschen: asked, cannot be undone,
+  the last page stays; Seite nach oben / nach unten: one place, the view follows; Seite -> Hintergrund: Leer / Kariert /
+  Liniert / Gepunktet = upstream's solid styles plain/graph/ruled/dotted of the page in view, only the `style` attribute
+  changes, not undoable, greyed on PDF and picture pages). Page operations keep the ink's undo history (InkPages'
   `InsertPages`/`RemovePage`/`MovePage`); the app's per-page data follows the same `PageMap`.
 - `PagesPane` (the Seiten tab): the pages as rows in a comctl32 ListView. The ListView provides the top visible row
   for thumbnail loading. `ThumbnailDrawing` draws each preview into its column at render size, also in the insert

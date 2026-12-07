@@ -46,11 +46,25 @@ namespace xournal
 
     std::shared_ptr<XoppPage> XoppPage::CreateGraph(double width, double height)
     {
+        return CreateSolid(width, height, BackgroundStyle::Graph);
+    }
+
+    std::shared_ptr<XoppPage> XoppPage::CreateSolid(double width, double height, BackgroundStyle style)
+    {
         auto e = XmlElement::Make(L"page", { { L"width", XoppFormat::FormatShortest(width) },
             { L"height", XoppFormat::FormatShortest(height) } });
-        e->Append(Background::Solid(L"graph"));
+        e->Append(Background::Solid(Background::StyleName(style)));
         e->Append(XmlElement::Make(L"layer"));
         return FromXml(e);
+    }
+
+    void XoppPage::SetStyle(BackgroundStyle style)
+    {
+        if (!IsSolidBackground())
+        {
+            throw std::logic_error("XoppPage::SetStyle: only a solid background has a style");
+        }
+        Background().SetAttribute(L"style", Background::StyleName(style));
     }
 
     std::shared_ptr<XoppPage> XoppPage::CreatePdf(double width, double height, int pdfPageIndex)

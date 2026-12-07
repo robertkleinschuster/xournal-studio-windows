@@ -29,6 +29,8 @@ namespace xournal::app
 
         void Enable(int command, bool enabled);
         void Check(int command, bool checked);
+        /// Shows the item as a radio item (a bullet when checked; MFT_RADIOCHECK) and sets its check.
+        void CheckRadio(int command, bool checked);
         /// Datei -> Zuletzt geöffnet: the files, newest first (CmdRecentFirst + index).
         void SetRecentFiles(std::vector<std::filesystem::path> const& files);
 

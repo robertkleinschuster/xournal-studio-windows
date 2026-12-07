@@ -29,6 +29,10 @@
 #define CmdDeletePage 302
 #define CmdMovePageUp 303
 #define CmdMovePageDown 304
+#define CmdPaperPlain 305
+#define CmdPaperGraph 306
+#define CmdPaperRuled 307
+#define CmdPaperDotted 308
 #define CmdTogglePane 400
 #define CmdFitWidth 401
 #define CmdZoomIn 402

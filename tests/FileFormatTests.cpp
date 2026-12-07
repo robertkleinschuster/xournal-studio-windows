@@ -53,6 +53,27 @@ namespace xournal::tests
         EXPECT_TRUE(doc->Pages()[1]->Ink().ReadStrokes()[0].ink.look.highlighter);
     }
 
+    TEST(FileFormat, ThePaperStyleChangesOnlyTheStyleAttribute)
+    {
+        auto page = XoppPage::FromXml(Xml(R"(<page width="100" height="100"><background type="solid" color="#ffffc0d4" style="graph" config="r1=10" extra="x"/><layer/></page>)"));
+        ASSERT_TRUE(page->IsSolidBackground());
+        page->SetStyle(BackgroundStyle::Plain);
+        EXPECT_EQ(BackgroundStyle::Plain, page->Style());
+        EXPECT_TRUE(page->Snapshot()->DeepEquals(*Xml(
+            R"(<page width="100" height="100"><background type="solid" color="#ffffc0d4" style="plain" config="r1=10" extra="x"/><layer/></page>)")));
+        for (auto style : { BackgroundStyle::Ruled, BackgroundStyle::Dotted, BackgroundStyle::Lined, BackgroundStyle::Staves,
+                 BackgroundStyle::IsoDotted, BackgroundStyle::IsoGraph, BackgroundStyle::Graph })
+        {
+            page->SetStyle(style);
+            EXPECT_EQ(style, page->Style()); // the names are upstream's, read back the same
+        }
+        EXPECT_EQ(BackgroundStyle::Dotted, XoppPage::CreateSolid(10, 10, BackgroundStyle::Dotted)->Style());
+
+        auto pdfPage = XoppPage::CreatePdf(100, 100, 0);
+        EXPECT_FALSE(pdfPage->IsSolidBackground());
+        EXPECT_THROW(pdfPage->SetStyle(BackgroundStyle::Plain), std::logic_error);
+    }
+
     TEST(FileFormat, UnchangedDocumentIsWrittenBackWithEverythingItContains)
     {
         TempFolder dir;

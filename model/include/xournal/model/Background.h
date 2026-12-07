@@ -23,6 +23,8 @@ namespace xournal
 
         Color ColorOf(XmlElement const& background);
         BackgroundStyle StyleOf(XmlElement const& background);
+        /// The name upstream writes for a style ("plain", "graph", ...).
+        std::wstring StyleName(BackgroundStyle style);
 
         /// <background type="solid" color="#ffffffff" style="..."/>
         XmlElementPtr Solid(std::wstring style);

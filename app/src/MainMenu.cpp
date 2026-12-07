@@ -99,6 +99,16 @@ namespace xournal::app
         EnableMenuItem(bar, static_cast<UINT>(command), MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
     }
 
+    void MainMenu::CheckRadio(int command, bool checked)
+    {
+        MENUITEMINFOW info{ sizeof(info) };
+        info.fMask = MIIM_FTYPE;
+        info.fType = MFT_STRING | MFT_RADIOCHECK;
+        if (!SetMenuItemInfoW(bar, static_cast<UINT>(command), FALSE, &info))
+            ThrowLastError("SetMenuItemInfo (radio item)");
+        Check(command, checked);
+    }
+
     void MainMenu::Check(int command, bool checked)
     {
         CheckMenuItem(bar, static_cast<UINT>(command), MF_BYCOMMAND | (checked ? MF_CHECKED : MF_UNCHECKED));

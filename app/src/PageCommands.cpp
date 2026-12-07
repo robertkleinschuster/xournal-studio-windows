@@ -37,7 +37,8 @@ namespace xournal::app
         auto like = view.PageAt(index > 0 ? index - 1 : 0);
         double width = like ? like->Width() : XoppFormat::A4Width;
         double height = like ? like->Height() : XoppFormat::A4Height;
-        view.InsertPage(index, XoppPage::CreateGraph(width, height));
+        auto style = like && like->IsSolidBackground() ? like->Style() : BackgroundStyle::Graph;
+        view.InsertPage(index, XoppPage::CreateSolid(width, height, style));
     }
 
     void PageCommands::DeleteAt(int page)
@@ -65,6 +66,18 @@ namespace xournal::app
     {
         int to = Current() + delta;
         return view.PageCount() > 1 && to >= 0 && to < view.PageCount();
+    }
+
+    std::optional<BackgroundStyle> PageCommands::PaperOfCurrent() const
+    {
+        auto page = view.PageAt(Current());
+        if (!page || !page->IsSolidBackground()) return std::nullopt;
+        return page->Style();
+    }
+
+    void PageCommands::SetPaperOfCurrent(BackgroundStyle style)
+    {
+        view.SetPaperStyle(Current(), style);
     }
 
     void PageCommands::MoveCurrent(int delta)

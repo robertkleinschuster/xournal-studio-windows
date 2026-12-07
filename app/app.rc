@@ -56,6 +56,14 @@ BEGIN
         MENUITEM "Seite nach &oben", CmdMovePageUp
         MENUITEM "Seite nach &unten", CmdMovePageDown
         MENUITEM SEPARATOR
+        POPUP "&Hintergrund"
+        BEGIN
+            MENUITEM "&Leer", CmdPaperPlain
+            MENUITEM "&Kariert", CmdPaperGraph
+            MENUITEM "L&iniert", CmdPaperRuled
+            MENUITEM "&Gepunktet", CmdPaperDotted
+        END
+        MENUITEM SEPARATOR
         MENUITEM "Seite &löschen", CmdDeletePage
     END
     POPUP "&Ansicht"

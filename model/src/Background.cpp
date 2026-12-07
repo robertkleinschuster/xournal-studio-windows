@@ -63,6 +63,22 @@ namespace xournal::Background
         return BackgroundStyle::Plain;
     }
 
+    std::wstring StyleName(BackgroundStyle style)
+    {
+        switch (style)
+        {
+        case BackgroundStyle::Lined: return L"lined";
+        case BackgroundStyle::Ruled: return L"ruled";
+        case BackgroundStyle::Graph: return L"graph";
+        case BackgroundStyle::Dotted: return L"dotted";
+        case BackgroundStyle::Staves: return L"staves";
+        case BackgroundStyle::IsoDotted: return L"isodotted";
+        case BackgroundStyle::IsoGraph: return L"isograph";
+        case BackgroundStyle::Plain: break;
+        }
+        return L"plain";
+    }
+
     XmlElementPtr Solid(std::wstring style)
     {
         return XmlElement::Make(L"background", { { L"type", L"solid" }, { L"color", L"#ffffffff" }, { L"style", style } });

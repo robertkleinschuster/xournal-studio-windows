@@ -32,6 +32,10 @@ namespace xournal::app
         constexpr wchar_t ClassName[] = L"XournalStudioWindow";
         constexpr int PaneWidthDip = 280;
 
+        // Seite -> Hintergrund: the menu items and the paper styles they set (upstream's names).
+        constexpr std::pair<int, BackgroundStyle> PaperCommands[]{ { CmdPaperPlain, BackgroundStyle::Plain },
+            { CmdPaperGraph, BackgroundStyle::Graph }, { CmdPaperRuled, BackgroundStyle::Ruled }, { CmdPaperDotted, BackgroundStyle::Dotted } };
+
         BOOL CALLBACK ApplyControlColors(HWND control, LPARAM dark)
         {
             wchar_t name[64]{};
@@ -454,6 +458,11 @@ namespace xournal::app
             UpdateStatus();
         };
         view->pagesEdited = [this](std::set<int> const& pages) { thumbnails->Edited(pages); };
+        view->paperChanged = [this](int page)
+        {
+            session->NotePagesChanged();
+            thumbnails->Edited({ page });
+        };
         view->viewMoved = [this]
         {
             pagesPane->Select(surface->PageInView().value_or(0));
@@ -606,6 +615,13 @@ namespace xournal::app
         menu.Enable(CmdPull, !sync->IsSyncing());
         menu.Enable(CmdMovePageUp, pageCommands->CanMoveCurrent(-1));
         menu.Enable(CmdMovePageDown, pageCommands->CanMoveCurrent(1));
+        // Seite -> Hintergrund: the paper style of the page in view; a PDF or picture page has none to choose.
+        auto paper = pageCommands->PaperOfCurrent();
+        for (auto [command, style] : PaperCommands)
+        {
+            menu.Enable(command, paper.has_value());
+            menu.CheckRadio(command, paper == style);
+        }
         menu.Enable(CmdBack, navigation->CanGoBack());
         menu.Enable(CmdForward, navigation->CanGoForward());
         // The todo.txt tab shown: the hidden document's commands are off; Löschen (Entf) deletes the selected task.
@@ -614,7 +630,7 @@ namespace xournal::app
         if (todoTab && todoTab->IsShown())
         {
             for (int command = CmdUndo; command <= CmdFindPrevious; ++command) menu.Enable(command, false);
-            for (int command = CmdInsertPage; command <= CmdMovePageDown; ++command) menu.Enable(command, false);
+            for (int command = CmdInsertPage; command <= CmdPaperDotted; ++command) menu.Enable(command, false);
             for (int command = CmdFitWidth; command <= CmdForward; ++command) menu.Enable(command, false);
             menu.Enable(CmdDelete, todoTab->View().HasSelection());
         }
@@ -851,7 +867,7 @@ namespace xournal::app
         // While the todo.txt tab is shown, the commands that edit, navigate or search the (hidden) document do not run:
         // their keys (Entf, Strg+V, Strg+Z, ...) were meant for the task list. Entf deletes the selected task (asked).
         bool documentCommand = (command >= CmdUndo && command <= CmdFindPrevious) ||
-            (command >= CmdInsertPage && command <= CmdMovePageDown) || (command >= CmdFitWidth && command <= CmdForward);
+            (command >= CmdInsertPage && command <= CmdPaperDotted) || (command >= CmdFitWidth && command <= CmdForward);
         if (todoTab && todoTab->IsShown() && documentCommand)
         {
             Log(std::format("command {} not run: the todo.txt tab is shown", command));
@@ -899,6 +915,13 @@ namespace xournal::app
         case CmdDeletePage: pageCommands->DeleteCurrent(); break;
         case CmdMovePageUp: pageCommands->MoveCurrent(-1); break;
         case CmdMovePageDown: pageCommands->MoveCurrent(1); break;
+        case CmdPaperPlain:
+        case CmdPaperGraph:
+        case CmdPaperRuled:
+        case CmdPaperDotted:
+            for (auto [paperCommand, style] : PaperCommands)
+                if (paperCommand == command) pageCommands->SetPaperOfCurrent(style);
+            break;
         case CmdOpenFolder: OpenFolder(); break;
         case CmdSync: sync->Sync(projectExplorer->Folder()); break;
         case CmdPull: sync->Pull(projectExplorer->Folder()); break;

@@ -26,6 +26,8 @@ namespace xournal
 
         static std::shared_ptr<XoppPage> FromXml(XmlElementPtr element);
         static std::shared_ptr<XoppPage> CreateGraph(double width, double height);
+        /// A page with white paper of `style`.
+        static std::shared_ptr<XoppPage> CreateSolid(double width, double height, BackgroundStyle style);
         static std::shared_ptr<XoppPage> CreatePdf(double width, double height, int pdfPageIndex);
 
         double Width() const { return width; }
@@ -36,6 +38,11 @@ namespace xournal
         int PdfPageIndex() const { return Background::PdfPageIndex(Background()); }
         Color BackgroundColor() const { return Background::ColorOf(Background()); }
         BackgroundStyle Style() const { return Background::StyleOf(Background()); }
+        /// Whether the background is paper (type "solid"), whose style can be chosen; not a PDF page or a picture.
+        bool IsSolidBackground() const { return Background().AttributeOr(L"type", L"") == L"solid"; }
+        /// Sets the style of a solid background (only its "style" attribute changes; color and config stay). Throws for a
+        /// PDF or picture background.
+        void SetStyle(BackgroundStyle style);
         /// The background's "config" attribute (ruling parameters, see BackgroundRuling); null: none.
         std::wstring const* BackgroundConfig() const { return Background().Attribute(L"config"); }
         bool IsImageBackground() const { return Background::IsPixmap(Background()); }

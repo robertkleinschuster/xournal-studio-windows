@@ -2,6 +2,7 @@
 
 #include "PageUnderlay.h"
 #include "xournal/base/Log.h"
+#include "xournal/base/Text.h"
 
 #include <algorithm>
 #include <format>
@@ -217,6 +218,23 @@ namespace xournal::app
         MarkCurrentPage();
         Log(std::format("document view: page {} removed", index));
         if (pagesChanged) pagesChanged();
+        return true;
+    }
+
+    bool DocumentView::SetPaperStyle(int index, BackgroundStyle style)
+    {
+        auto bridge = bridges->Current();
+        if (!bridge) return false;
+        {
+            std::scoped_lock guard(bridge->Lock());
+            auto const& pages = bridge->Document().Pages();
+            if (index < 0 || index >= static_cast<int>(pages.size()) || !pages[index]->IsSolidBackground()) return false;
+            if (pages[index]->Style() == style) return true;
+            pages[index]->SetStyle(style);
+        }
+        surface.InvalidatePage(index); // the underlay draws the ruling from the page each time
+        Log(std::format("document view: paper of page {} set to {}", index, ToUtf8(Background::StyleName(style))));
+        if (paperChanged) paperChanged(index);
         return true;
     }
 
