@@ -12,20 +12,21 @@ namespace xournal::app
     {
         Matrix MatrixOf(inkpages::Affine const& a) { return { a.m11, a.m12, a.m21, a.m22, a.dx, a.dy }; }
 
-        // The stroke's color as the ink has it now (Auswahl -> Farbe): its red, green and blue with the alpha as read (a
-        // highlighter keeps its transparency); unchanged, the attribute exactly as it was read.
+        // The stroke's color as the ink has it now (Auswahl -> Farbe): its red, green and blue with the alpha of the
+        // attribute as written (a highlighter's 7f: the ink reads highlighters opaque and draws them transparent itself);
+        // unchanged, the attribute exactly as it was read.
         void WriteColor(XmlElement& element, std::optional<std::wstring> const& loadedText, Color loaded,
             inkpages::InkStroke const& stroke)
         {
             auto c = stroke.DrawingAttributes().Color();
-            Color now{ loaded.a, c.R, c.G, c.B };
-            if (now == loaded)
+            if (Color{ loaded.a, c.R, c.G, c.B } == loaded)
             {
                 if (loadedText) element.SetAttribute(L"color", *loadedText);
                 else element.RemoveAttribute(L"color");
                 return;
             }
-            element.SetAttribute(L"color", FormatColor(now));
+            std::uint8_t alpha = loadedText ? ParseColor(*loadedText, loaded).a : loaded.a;
+            element.SetAttribute(L"color", FormatColor({ alpha, c.R, c.G, c.B }));
         }
     }
 
