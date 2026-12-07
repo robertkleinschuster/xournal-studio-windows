@@ -67,6 +67,7 @@ jobs:
               @{ test = 'PdfRenderTest' }
               @{ test = 'PdfTextSelectTest' }
               @{ test = 'PdfViewerTest' }
+              @{ test = 'RecolorTest' }
               @{ test = 'RecoveryTest' }
               @{ test = 'SelectionDragTest' }
               @{ test = 'TabsTest' }
