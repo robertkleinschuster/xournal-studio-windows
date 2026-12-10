@@ -38,7 +38,7 @@ long formulas in several colors. For open pen/UI design questions, propose how O
   an API is broken, find the root cause and stay as close to Microsoft's intended route as possible. Rebuilding
   existing code to get closer to this is welcome.
 - **No home-made solutions, no hacks.** Use what exists: Windows features/APIs and established libraries. Third-party
-  code only where Windows has nothing (zlib, libjpeg-turbo, qpdf, libgit2, protozero, PDFium – `THIRD-PARTY.md`),
+  code only where Windows has nothing (zlib, libjpeg-turbo, qpdf, libgit2, protozero, PDFium, win32-darkmodelib – `THIRD-PARTY.md`),
   pinned. Do not work around platform behavior (toggling input devices, hit-testing tricks, hooks, timers fighting the
   framework). If the native way does not work, stop and report it with the options.
 - **Never swallow errors** (app code, handlers, experiments): every Windows/COM call is checked; failures throw
@@ -52,9 +52,11 @@ long formulas in several colors. For open pen/UI design questions, propose how O
 - **Never delete from files.** Everything read is written back, including elements/attributes the app does not
   understand or that other programs added (the XML tree keeps every element, attribute in order, text, comment and
   processing instruction; saving may add formatting whitespace only). Only the content the user changed is rewritten.
-- **Light only for now** (user, 2026-11-19): Win32 has no documented dark mode for comctl32 controls (Microsoft Learn
-  "Support Dark and Light themes in Win32 apps" documents only detection and the dark title bar); half dark would be
-  Frankenstein, the undocumented uxtheme routes a hack. Revisit once Microsoft documents it.
+- **Light and dark mode** (2026-11-21; was "light only" until then): Ansicht -> Dunkelmodus (`Settings.darkMode`).
+  Win32 documents no dark mode for comctl32 controls, so the native controls are themed by win32-darkmodelib
+  (pinned, `app/Darkmodelib.cmake`, `THIRD-PARTY.md`); buttons and status text stay native. Documents stay safe:
+  PDF pages are darkened only on screen (`DarkPdf`, their pictures keep their colors), files are never changed.
+  `ThemeToggleTest` checks menus and tree colors across a dark/light round trip.
 - **Shared UI and toolbar icons** (user, 2026-11-20): develop Xournal Studio and its InkPages submodule together.
   InkPages owns the single toolbar design and icon set. Xournal Studio supplies its commands and uses those icons.
   Use simple, recognisable symbols from InkPages, rendered as bitmaps at the toolbar's DPI.
