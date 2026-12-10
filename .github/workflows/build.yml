@@ -220,15 +220,21 @@ jobs:
           Xournal Studio for Windows 11 (x64) is a native C++/Win32 pen note app that reads
           and writes Xournal++ ``.xopp`` files in the upstream format (nothing it does not understand is lost).
 
-          - Windows ink with the pen (pressure, eraser end, barrel button = lasso); finger and touchpad pan and zoom, the
-            mouse selects - only the pen writes.
-          - Pen and highlighter presets, exact or whole-stroke eraser, selection (lasso/rectangle) to move, scale, copy
-            and delete across pages, shapes and shape recognition, the Windows ruler, a text tool, undo/redo.
+          - Windows ink with the pen (pressure, eraser end, barrel button = lasso); finger and touchpad pan and zoom; the
+            mouse works as in a PDF viewer (select PDF text, pan, follow links) - only the pen writes.
+          - Pen and highlighter presets, exact or whole-stroke eraser, selection (lasso/rectangle) to move, scale, rotate,
+            recolor, copy and delete across pages, shapes and shape recognition, the Windows ruler and protractor, a text
+            tool, undo/redo.
+          - Every open document in a tab; light and dark mode (PDF pages darkened, their pictures keep their colors).
           - PDF backgrounds, all Xournal++ backgrounds, pictures and texts; open a PDF as a new document; PDF export;
-            pages inserted, moved and deleted, also from another PDF or document; the PDF's outline and links.
+            pages inserted, moved and deleted, also from another PDF or document; a page's paper style; the PDF's
+            outline and links; copy a PDF area as a picture.
+          - iPad: export a PDF whose handwriting stays editable in iPadOS markup, and import it again (PencilKit and
+            PaperKit drawings; highlighters, texts and pictures as standard annotations).
           - Search (Ctrl+F) over the PDF's text, the file's texts and handwriting.
-          - Side pane: project folder explorer with git colors and sync, todo.txt tasks, page thumbnails.
-          - Saving only by choice, with recovery copies of unsaved changes; iPad (PencilKit) markup import.
+          - Side pane: project folder explorer with git colors, sync and pull, todo.txt tasks (also as a full tab with
+            filters), page thumbnails.
+          - Saving only by choice, with recovery copies of unsaved changes.
 
           **Install:** ``XournalStudio-Win32-$version-x64-setup.exe`` - per user, no admin rights: installs to
           ``%LOCALAPPDATA%\Programs\Xournal Studio (Win32)`` with a Start menu entry "Xournal Studio (Win32)" and an entry in

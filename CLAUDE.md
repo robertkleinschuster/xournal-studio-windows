@@ -179,7 +179,7 @@ installer\Build-Installer.ps1                              # local setup numbere
   also from cancelled runs). Tests run in parallel; the job summary lists
   compiler errors and failed tests (`gh run view <id> [--log-failed]`). Every main push and tag runs `install.ps1
   -SkipInstall` and uploads `app-<sha>` (exe, pdfium.dll, licenses\; 5 days). A tag also builds the setup and a portable
-  zip (+ THIRD-PARTY.md, README.txt); a separate job (the only one with `contents: write`) creates the pre-release
+  zip (+ THIRD-PARTY.md, README.txt); a separate job (the only one with `contents: write`) creates the release (marked latest; its notes are the template in `build.yml` - keep the feature list current, add a "New since" list by hand with `gh release edit`)
   "Xournal Studio (Win32) <version>". Measured (2026-11-20, 4-core runner, whole job): Ninja + ccache **2.0 min warm**
   (configure 12 s, build 1.5 min), 8.9–15.5 min cold (was ~15–16 min per push). The hosted images alternate between two
   default MSVC toolsets (14.51/14.52), each with its own caches; pinning 14.44 does not help (its cl.exe differs per
